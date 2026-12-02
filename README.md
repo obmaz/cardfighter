@@ -32,3 +32,5 @@ npm run build
 ```
 
 `main`에 푸시하면 GitHub Actions가 테스트와 빌드를 통과한 결과물을 GitHub Pages에 배포합니다. [배포된 게임](https://obmaz.github.io/cardfighter/)
+
+전투 규칙과 입력 처리의 수정 근거, 회귀 테스트 결과는 [전체 코드 리뷰](CODE_REVIEW.md)에 정리했습니다.
