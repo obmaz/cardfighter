@@ -95,20 +95,14 @@ function buildSystemPrompt(boss: BossState): string {
 }
 
 function normalizeAiAction(raw: unknown): AiCardAction {
-  const obj = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<
-    string,
-    unknown
-  >;
-  const validColors: Array<BaseColor | 'lantern'> = [
-    'red',
-    'green',
-    'blue',
-    'lantern',
-  ];
-  const rawColor = String(obj.color ?? 'red').toLowerCase();
-  const color = (validColors.includes(rawColor as BaseColor | 'lantern')
-    ? rawColor
-    : 'red') as BaseColor | 'lantern';
+  if (!isRecord(raw) || typeof raw.cardName !== 'string' || !raw.cardName.trim()) {
+    throw new Error('AI 응답에서 카드 이름을 읽지 못했습니다.');
+  }
+  const obj = raw;
+  const color = typeof obj.color === 'string' ? obj.color.toLowerCase().trim() : '';
+  if (color !== 'red' && color !== 'green' && color !== 'blue' && color !== 'lantern') {
+    throw new Error('AI 응답에 유효한 카드 속성이 없습니다.');
+  }
 
   const damageNum = Number(obj.damage);
   const guardNum = Number(obj.guard);
@@ -139,7 +133,7 @@ function normalizeAiAction(raw: unknown): AiCardAction {
     guard: Number.isFinite(guardNum)
       ? Math.max(0, Math.min(5, Math.round(guardNum)))
       : 0,
-    disruptChallenge: Boolean(obj.disruptChallenge),
+    disruptChallenge: obj.disruptChallenge === true || obj.disruptChallenge === 'true',
     specialNote: String(obj.specialNote || 'AI 비전 카드 해석 발동').slice(0, 80),
     battleCry: String(
       obj.battleCry || '카드의 힘을 읽어 보스를 타격한다!',
@@ -292,182 +286,71 @@ async function analyzeCardDemo(
   return normalizeAiAction(preset[color]);
 }
 
-export async function analyzeCardWithAI(
-  imageDataUrl: string,
-  boss: BossState,
-  config: AiAgentConfig,
-): Promise<AiCardAction> {
-  if (config.mode === 'demo') {
-    return analyzeCardDemo(imageDataUrl, boss);
-  }
-
-  const prompt = buildSystemPrompt(boss);
-  const base64Only = imageDataUrl.includes(',')
-    ? imageDataUrl.split(',')[1]
-    : imageDataUrl;
-
-  if (config.mode === 'gemini') {
-    if (!config.geminiApiKey.trim()) {
-      throw new Error('Gemini API Key를 먼저 입력해주세요.');
-    }
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-      config.geminiModel || 'gemini-2.5-flash',
-    )}:generateContent?key=${encodeURIComponent(config.geminiApiKey.trim())}`;
-
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [
-          {
-            parts: [
-              { text: prompt },
-              {
-                inline_data: {
-                  mime_type: 'image/jpeg',
-                  data: base64Only,
-                },
-              },
-            ],
-          },
-        ],
-        generationConfig: {
-          temperature: 0.25,
-          responseMimeType: 'application/json',
-        },
-      }),
-    });
-
-    if (!res.ok) {
-      const errText = await res.text();
-      throw new Error(`Gemini API 오류 (${res.status}): ${errText.slice(0, 160)}`);
-    }
-
-    const data = (await res.json()) as {
-      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-    };
-    const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
-    if (!text) throw new Error('Gemini 응답이 비어 있습니다.');
-    return normalizeAiAction(extractJsonFromText(text));
-  }
-
-  // OpenAI or Local OpenAI-Compatible / Ollama endpoint
-  const isLocal = config.mode === 'local';
-  const endpoint = isLocal
-    ? config.localEndpoint.trim()
-    : 'https://api.openai.com/v1/chat/completions';
-  const model = isLocal ? config.localModel.trim() : config.openaiModel.trim();
-  const apiKey = isLocal ? config.localApiKey.trim() : config.openaiApiKey.trim();
-
-  if (!isLocal && !apiKey) {
-    throw new Error('OpenAI API Key를 먼저 입력해주세요.');
-  }
-
-  // Support Ollama native /api/chat seamlessly if user enters that endpoint
-  const isOllamaNative = isLocal && endpoint.endsWith('/api/chat');
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-  if (apiKey) {
-    headers.Authorization = `Bearer ${apiKey}`;
-  }
-
-  const body = isOllamaNative
-    ? {
-        model,
-        stream: false,
-        format: 'json',
-        messages: [
-          {
-            role: 'user',
-            content: prompt,
-            images: [base64Only],
-          },
-        ],
-      }
-    : {
-        model,
-        temperature: 0.25,
-        messages: [
-          {
-            role: 'user',
-            content: [
-              { type: 'text', text: prompt },
-              {
-                type: 'image_url',
-                image_url: { url: imageDataUrl },
-              },
-            ],
-          },
-        ],
-      };
-
-  const res = await fetch(endpoint, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify(body),
-  });
-
-  if (!res.ok) {
-    const errText = await res.text();
-    throw new Error(
-      `${isLocal ? '로컬 AI' : 'OpenAI'} 오류 (${res.status}): ${errText.slice(0, 160)}`,
-    );
-  }
-
-  const data = (await res.json()) as {
-    message?: { content?: string };
-    choices?: Array<{ message?: { content?: string } }>;
-  };
-
-  const content =
-    data.choices?.[0]?.message?.content ?? data.message?.content ?? '';
-  if (!content) throw new Error('AI 응답 텍스트가 비어 있습니다.');
-  return normalizeAiAction(extractJsonFromText(content));
+interface ProviderReply {
+  candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+  message?: { content?: string };
+  choices?: Array<{ message?: { content?: string } }>;
 }
 
-export async function testAiConnection(config: AiAgentConfig): Promise<string> {
-  if (config.mode === 'demo') {
-    return '비전 데모 모드 연결 완료! (카메라/사진 색상 실시간 분석)';
-  }
-  if (config.mode === 'gemini') {
-    if (!config.geminiApiKey.trim()) {
-      throw new Error('Gemini API Key를 입력하세요.');
-    }
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-      config.geminiModel || 'gemini-2.5-flash',
-    )}:generateContent?key=${encodeURIComponent(config.geminiApiKey.trim())}`;
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: 'Reply with OK only.' }] }],
-      }),
-    });
-    if (!res.ok) throw new Error(`연결 실패 (${res.status})`);
-    return `Gemini (${config.geminiModel}) 연결 성공!`;
-  }
-
-  const isLocal = config.mode === 'local';
-  const endpoint = isLocal
-    ? config.localEndpoint.trim()
-    : 'https://api.openai.com/v1/chat/completions';
-  const model = isLocal ? config.localModel.trim() : config.openaiModel.trim();
-  const apiKey = isLocal ? config.localApiKey.trim() : config.openaiApiKey.trim();
-
-  if (!isLocal && !apiKey) throw new Error('OpenAI API Key를 입력하세요.');
-
+async function requestCompletion(
+  config: AiAgentConfig, prompt: string, image?: string, signal?: AbortSignal,
+): Promise<string> {
+  if (!isAiConfigured(config)) throw new Error('AI 설정에서 연결 정보와 모델을 확인하세요.');
+  const gemini = config.mode === 'gemini';
+  const local = config.mode === 'local';
+  const url = gemini
+    ? `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(config.geminiModel.trim() || DEFAULT_AI_CONFIG.geminiModel)}:generateContent`
+    : local ? config.localEndpoint.trim() : 'https://api.openai.com/v1/chat/completions';
+  const ollama = local && new URL(url).pathname.replace(/\/+$/, '') === '/api/chat';
+  const model = local ? config.localModel.trim() : config.openaiModel.trim() || DEFAULT_AI_CONFIG.openaiModel;
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-  if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
+  if (gemini) headers['x-goog-api-key'] = config.geminiApiKey.trim();
+  else {
+    const key = (local ? config.localApiKey : config.openaiApiKey).trim();
+    if (key) headers.Authorization = `Bearer ${key}`;
+  }
+  const media = image?.match(/^data:(image\/[a-z0-9.+-]+);base64,([a-z0-9+/=\s]+)$/i);
+  if (image !== undefined && !media) throw new Error('유효한 카드 이미지가 필요합니다.');
 
-  const isOllamaNative = isLocal && endpoint.endsWith('/api/chat');
-  const payload = isOllamaNative
-    ? { model, stream: false, messages: [{ role: 'user', content: 'OK' }] }
-    : { model, messages: [{ role: 'user', content: 'OK' }], max_tokens: 5 };
+  let body;
+  if (gemini) {
+    const parts = media
+      ? [{ text: prompt }, { inline_data: { mime_type: media[1], data: media[2] } }]
+      : [{ text: prompt }];
+    body = { contents: [{ parts }], ...(media && { generationConfig: { temperature: 0.25, responseMimeType: 'application/json' } }) };
+  } else if (ollama) {
+    body = { model, stream: false, ...(media && { format: 'json' }), messages: [
+      { role: 'user', content: prompt, ...(media && { images: [media[2]] }) },
+    ] };
+  } else {
+    const content = image
+      ? [{ type: 'text', text: prompt }, { type: 'image_url', image_url: { url: image } }] : prompt;
+    body = { model, messages: [{ role: 'user', content }], ...(image && { temperature: 0.25 }) };
+  }
 
-  const res = await fetch(endpoint, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify(payload),
+  const timeout = AbortSignal.timeout(90000);
+  const res = await fetch(url, {
+    method: 'POST', headers, body: JSON.stringify(body),
+    signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
   });
-  if (!res.ok) throw new Error(`연결 실패 (${res.status})`);
-  return `${isLocal ? '로컬 AI' : 'OpenAI'} (${model}) 연결 성공!`;
+  if (!res.ok) throw new Error(`AI 요청 실패 (HTTP ${res.status})`);
+  const data: ProviderReply = await res.json();
+  const content = gemini ? data.candidates?.[0]?.content?.parts?.map(p => p.text ?? '').join('')
+    : ollama ? data.message?.content : data.choices?.[0]?.message?.content;
+  if (typeof content !== 'string' || !content.trim()) throw new Error('AI 응답 텍스트가 비어 있습니다.');
+  return content;
+}
+
+export async function analyzeCardWithAI(
+  imageDataUrl: string, boss: BossState, config: AiAgentConfig, signal?: AbortSignal,
+): Promise<AiCardAction> {
+  if (config.mode === 'demo') return analyzeCardDemo(imageDataUrl, boss);
+  const text = await requestCompletion(config, buildSystemPrompt(boss), imageDataUrl, signal);
+  return normalizeAiAction(extractJsonFromText(text));
+}
+
+export async function testAiConnection(config: AiAgentConfig, signal?: AbortSignal): Promise<string> {
+  if (config.mode === 'demo') return '비전 데모 모드 연결 완료! (카메라/사진 색상 실시간 분석)';
+  await requestCompletion(config, 'Reply with OK only.', undefined, signal);
+  return 'AI 모델 연결 성공!';
 }
