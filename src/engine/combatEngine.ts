@@ -31,6 +31,9 @@ import type {
 
 export type { RngFn } from '../types/game';
 
+export const SYNERGY_BUTTON_LABEL = '공명!';
+const SYNERGY_BASE_DAMAGE = 10;
+
 const COLOR_LABEL: Record<BaseColor | 'lantern', string> = {
   red: '빨강(힘)',
   green: '초록(기교)',
@@ -460,7 +463,7 @@ export function triggerSynergyUltimate(
   const multiplier =
     (prevState.boss.isUnstable ? 1.5 : 1) *
     (prevState.boss.staggered ? 1.25 : 1);
-  const damage = Math.min(prevState.boss.hp, Math.ceil(10 * multiplier));
+  const damage = Math.min(prevState.boss.hp, Math.ceil(SYNERGY_BASE_DAMAGE * multiplier));
   const newBossHp = Math.max(0, prevState.boss.hp - damage);
   const brokeInvuln = prevState.boss.invulnerable;
 
@@ -1531,18 +1534,29 @@ const CHALLENGE_COLOR_NAME: Record<BaseColor, string> = {
   blue: '파랑',
 };
 
+export function getPhaseAdvanceLabel({ phase, round, maxRounds }: GameState): string | null {
+  if (phase === 'coop_turn') return '턴 종료';
+  if (phase === 'boss_counter') return '정비로';
+  if (phase === 'maintenance') return round >= maxRounds ? '결과' : `${round + 1}R`;
+  return null;
+}
+
 export function getTacticalHint(state: GameState): string {
   if (state.phase !== 'coop_turn') {
-    return '스페이스바 또는 하단 버튼으로 다음 페이즈를 진행하세요.';
+    const label = getPhaseAdvanceLabel(state);
+    return label ? `전술 정보를 닫고 [${label}] 버튼을 누르세요.` : '레이드가 종료되었습니다.';
   }
   if (state.synergyGauge >= 100) {
-    return '공명 게이지 100%! 하단 [성좌 공명 발동!]으로 무적 관통 10 피해!';
+    return `전투 화면의 [${SYNERGY_BUTTON_LABEL}] 버튼으로 성좌 공명 발동! 결계 관통 · 기본 피해 ${SYNERGY_BASE_DAMAGE} · 팀 방어 +3.`;
   }
   if (state.players.some((p) => p.lanternCharged)) {
     return '랜턴 충전 완료! 랜턴 카드를 스캔해 강력한 일격을 가하세요.';
   }
   if (state.boss.invulnerable) {
-    return '보스 무적 결계 중 — 파랑 플라스크 파쇄 또는 공명 100%로 관통하세요.';
+    if (state.boss.shields.blue === 0) {
+      return '무적 결계 중입니다. 파랑 플라스크가 이미 파쇄됐으니 공명을 100% 채워 성좌 공명을 발동하세요.';
+    }
+    return '무적 결계 중입니다. 파랑 플라스크를 파쇄해 랜턴을 충전한 뒤 사용하거나, 공명을 100% 채워 성좌 공명을 발동하세요.';
   }
   if (state.boss.challenges.length > 0) {
     const req = CHALLENGE_COLOR_NAME[state.boss.challenges[0].requiredColor];
@@ -1552,7 +1566,7 @@ export function getTacticalHint(state: GameState): string {
     state.boss.id === 'chronos_wyrm' &&
     state.boss.temporalStance === 'accelerate'
   ) {
-    return '가속 태세! 파랑+초록 [시간 균열]로 +4 추가 피해 & 역행 전환!';
+    return '가속 태세! 파랑+초록 [시간 균열]로 위력 +4 · 역행 전환!';
   }
   if (state.boss.primedElement === 'red') {
     return '불꽃 원소 대기 중 — 파랑(과부하 융해) 또는 초록(파쇄 치명타) 카드로 원소 반응!';
@@ -1565,7 +1579,7 @@ export function getTacticalHint(state: GameState): string {
   }
   if (state.boss.weaknessColor) {
     const weakName = CHALLENGE_COLOR_NAME[state.boss.weaknessColor];
-    return `라운드 약점 [${weakName}] 공략 시 피해 +2 & 공명 +5!`;
+    return `라운드 약점 [${weakName}] 공략 시 위력 +2 · 공명 +5!`;
   }
   return '카드를 스캔해 원소를 부여하고 3장 콤보 체인을 노리세요!';
 }

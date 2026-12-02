@@ -885,8 +885,10 @@ describe('Kinfire Delve QR Boss Raid Combat Engine', () => {
     const base = createInitialGameState('vainglory_core', 'khor', 'asha');
     expect(getTacticalHint(base)).toContain('콤보 체인');
 
-    // Non-coop_turn phase
-    expect(getTacticalHint({ ...base, phase: 'boss_counter' })).toContain('스페이스바');
+    expect(getTacticalHint({ ...base, phase: 'boss_counter' })).toContain('[정비로]');
+    expect(getTacticalHint({ ...base, phase: 'maintenance', round: 1 })).toContain('[2R]');
+    expect(getTacticalHint({ ...base, phase: 'maintenance', round: base.maxRounds })).toContain('[결과]');
+    expect(getTacticalHint({ ...base, phase: 'victory' })).toContain('종료');
 
     // Synergy 100% highest priority in coop_turn
     expect(
@@ -895,7 +897,7 @@ describe('Kinfire Delve QR Boss Raid Combat Engine', () => {
         synergyGauge: 100,
         boss: { ...base.boss, invulnerable: true },
       }),
-    ).toContain('성좌 공명 발동');
+    ).toContain('[공명!]');
 
     // Lantern charged
     const lanternState = {
@@ -909,7 +911,11 @@ describe('Kinfire Delve QR Boss Raid Combat Engine', () => {
 
     // Kalos invulnerable
     const kalos = createInitialGameState('kalos_prime', 'khor', 'roland');
-    expect(getTacticalHint(kalos)).toContain('무적 결계');
+    expect(getTacticalHint(kalos)).toContain('랜턴을 충전한 뒤 사용');
+    expect(getTacticalHint({
+      ...kalos,
+      boss: { ...kalos.boss, shields: { ...kalos.boss.shields, blue: 0 } },
+    })).toContain('파랑 플라스크가 이미 파쇄');
 
     // Active challenge
     const challengeState = {

@@ -68,7 +68,7 @@ function buildSystemPrompt(boss: BossState): string {
   const stanceDesc = boss.temporalStance
     ? `현재 시간 태세: ${
         boss.temporalStance === 'accelerate'
-          ? '가속 (반격 +1, 시간 균열[파랑+초록] 발동 시 추가 피해 +4 및 역행 전환)'
+          ? '가속 (반격 위력 +1, 시간 균열[파랑+초록] 발동 시 카드 위력 +4 및 역행 전환)'
           : '역행 (부스트/보호막 파쇄 시 게이지 +15, 반격 시 보호막 잔존 시 +2 회복)'
       }`
     : '';
@@ -81,7 +81,7 @@ function buildSystemPrompt(boss: BossState): string {
     `예고된 보스 반격 의도: ${boss.intent.title} (${boss.intent.description})`,
     stanceDesc,
     primedDesc,
-    boss.invulnerable ? '보스는 현재 무적 결계 상태입니다(lantern 속성으로만 관통 가능).' : '',
+    boss.invulnerable ? '보스는 현재 무적 결계 상태입니다. 충전된 랜턴이나 성좌 공명으로 결계를 해제할 수 있습니다.' : '',
     '반드시 아래 JSON 스키마만 출력하세요 (다른 설명 금지):',
     '{',
     '  "cardName": "이미지에서 읽은 카드 이름 (한국어)",',

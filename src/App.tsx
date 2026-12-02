@@ -27,6 +27,7 @@ import {
 import { SEEKER_ROSTER } from './data/cards';
 import { RELIC_CATALOG, RELIC_LIST } from './data/relics';
 import {
+  SYNERGY_BUTTON_LABEL,
   advanceGauntletStage,
   applyAiCardAction,
   clearPendingColorChoice,
@@ -34,6 +35,7 @@ import {
   createInitialGameState,
   declareExhaustion,
   estimateBossCounter,
+  getPhaseAdvanceLabel,
   getTacticalHint,
   proceedToMaintenance,
   resolveBossCounterPhase,
@@ -416,6 +418,7 @@ export function App() {
   const bossHpPct = Math.max(0, Math.round((game.boss.hp / game.boss.maxHp) * 100));
   const counterEst = estimateBossCounter(game.boss, game.teamProtection);
   const synergyReady = game.synergyGauge >= 100;
+  const phaseAdvanceLabel = getPhaseAdvanceLabel(game);
   const raidGrade =
     game.phase === 'victory' || game.phase === 'defeat'
       ? computeRaidGrade(game)
@@ -580,12 +583,12 @@ export function App() {
           onClick={handleTriggerSynergy}
           title={
             synergyReady
-              ? '성좌 공명 발동! (무적 관통 10 피해 + 방어 +3)'
+              ? '성좌 공명 발동 (무적 결계 관통 · 팀 방어 +3)'
               : `합동 공명 게이지 ${game.synergyGauge}%`
           }
         >
           <Sparkles size={15} />
-          <span>{synergyReady ? '공명!' : `${game.synergyGauge}%`}</span>
+          <span>{synergyReady ? SYNERGY_BUTTON_LABEL : `${game.synergyGauge}%`}</span>
         </button>
 
         <div className="center-hero-callout">
@@ -689,7 +692,7 @@ export function App() {
                   setGame(resolveBossCounterPhase, 'clear')
                 }
               >
-                턴 종료
+                {phaseAdvanceLabel}
               </button>
             )}
             {game.phase === 'boss_counter' && (
@@ -698,7 +701,7 @@ export function App() {
                 className="flank-pill phase-flank-btn"
                 onClick={() => setGame((g) => proceedToMaintenance(g))}
               >
-                정비로
+                {phaseAdvanceLabel}
               </button>
             )}
             {game.phase === 'maintenance' && (
@@ -709,7 +712,7 @@ export function App() {
                   setGame(startNextRound, 'clear')
                 }
               >
-                {game.round >= game.maxRounds ? '결과' : `${game.round + 1}R`}
+                {phaseAdvanceLabel}
               </button>
             )}
           </div>
@@ -1291,7 +1294,7 @@ export function App() {
             <div className="reaction-cheatsheet">
               <div className="cheat-pill cheat-melt">
                 <strong>빨강 + 파랑 = 과부하 융해</strong>
-                <small>피해 +3 · 전 보호막 -1</small>
+                <small>위력 +3 · 각 보호막 -1</small>
               </div>
               <div className="cheat-pill cheat-chrono">
                 <strong>파랑 + 초록 = 시간 균열</strong>
@@ -1303,7 +1306,7 @@ export function App() {
               </div>
             </div>
             <p className="cheat-rules-line">
-              그로기: 라운드 내 반응 2회 또는 3보호막 모두 파쇄 (반격 무효 · 피해 +25%) | 트리플 체인: 부스트 2장 연결 (+4 · 공명 +15)
+              한 라운드에 원소 반응을 두 번 일으키거나 마지막 보호막을 파쇄하면 그로기가 발동합니다. 그로기 중에는 반격이 무효화되고 보스 본체 피해가 25% 증가합니다. 트리플 체인을 완성하는 두 번째 부스트는 위력 +4와 공명 +15를 얻습니다.
             </p>
             <ul className="gimmick-list">
               <li>현재 난이도에서 보스 체력이 {scaledCurrentBoss.phase2HpThreshold} 이하가 되면 2페이즈에 진입합니다.</li>
