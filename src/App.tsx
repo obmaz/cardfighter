@@ -398,6 +398,11 @@ export function App() {
     handleScanCode(pending.qrCode, color);
   };
 
+  const cancelColorChoice = () => {
+    setGame(clearPendingColorChoice);
+    setScanStatus(null);
+  };
+
   const bossTpl = BOSS_TEMPLATES[game.boss.id];
   const activeRelic = RELIC_CATALOG[game.relicId];
   const scaledCurrentBoss = getScaledBossStats(game.boss.id, game.difficulty);
@@ -1253,7 +1258,7 @@ export function App() {
       )}
 
       {game.pendingColorChoice && (
-        <RaidDialog label="속성 선택" className="modal-backdrop" onClose={() => setGame(clearPendingColorChoice)} dismissOnBackdrop={false}>
+        <RaidDialog label="속성 선택" className="modal-backdrop" onClose={cancelColorChoice} dismissOnBackdrop={false}>
           <div className="choice-modal">
             <h3>속성 선택</h3>
             <p>
@@ -1276,7 +1281,7 @@ export function App() {
             <button
               type="button"
               className="btn-ghost"
-              onClick={() => setGame((g) => clearPendingColorChoice(g))}
+              onClick={cancelColorChoice}
             >
               취소
             </button>
