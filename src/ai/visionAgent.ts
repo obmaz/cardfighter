@@ -121,7 +121,7 @@ function normalizeAiAction(raw: unknown): AiCardAction {
       : undefined;
 
   return {
-    cardName: String(obj.cardName || '미확인 카드').slice(0, 40),
+    cardName: raw.cardName.trim().slice(0, 40),
     color,
     skillTitle: String(obj.skillTitle || obj.cardName || '에이전트 일격').slice(
       0,
@@ -175,7 +175,7 @@ async function detectDominantColor(
     return fallbackDominantColor(imageDataUrl, boss);
   }
 
-  return new Promise<BaseColor>((resolve) => {
+  return new Promise<BaseColor>((resolve, reject) => {
     const img = new Image();
     img.onload = () => {
       try {
@@ -184,7 +184,7 @@ async function detectDominantColor(
         canvas.height = 24;
         const ctx = canvas.getContext('2d');
         if (!ctx) {
-          resolve(fallbackDominantColor(imageDataUrl, boss));
+          reject(new Error('사진 분석용 캔버스를 열 수 없습니다.'));
           return;
         }
         ctx.drawImage(img, 0, 0, 24, 24);
@@ -207,10 +207,10 @@ async function detectDominantColor(
         else if (gSum >= rSum && gSum >= bSum) resolve('green');
         else resolve('blue');
       } catch {
-        resolve(fallbackDominantColor(imageDataUrl, boss));
+        reject(new Error('사진의 색상을 읽을 수 없습니다.'));
       }
     };
-    img.onerror = () => resolve(fallbackDominantColor(imageDataUrl, boss));
+    img.onerror = () => reject(new Error('카드 사진을 읽을 수 없습니다. 다른 이미지를 선택하세요.'));
     img.src = imageDataUrl;
   });
 }
@@ -218,7 +218,15 @@ async function detectDominantColor(
 async function analyzeCardDemo(
   imageDataUrl: string,
   boss: BossState,
+  sampleColor?: AiCardAction['color'],
 ): Promise<AiCardAction> {
+  if (sampleColor === 'lantern') {
+    return {
+      cardName: '태양의 랜턴', skillTitle: '랜턴 해방', color: 'lantern', damage: 12,
+      guard: 3, disruptChallenge: false, specialNote: '충전된 랜턴을 소모해 결계를 관통합니다.',
+      battleCry: '랜턴의 빛으로 결계를 뚫는다!',
+    };
+  }
   const color = await detectDominantColor(imageDataUrl, boss);
   const reactionMap: Record<BaseColor, string> = {
     red:
@@ -343,8 +351,9 @@ async function requestCompletion(
 
 export async function analyzeCardWithAI(
   imageDataUrl: string, boss: BossState, config: AiAgentConfig, signal?: AbortSignal,
+  sampleColor?: AiCardAction['color'],
 ): Promise<AiCardAction> {
-  if (config.mode === 'demo') return analyzeCardDemo(imageDataUrl, boss);
+  if (config.mode === 'demo') return analyzeCardDemo(imageDataUrl, boss, sampleColor);
   const text = await requestCompletion(config, buildSystemPrompt(boss), imageDataUrl, signal);
   return normalizeAiAction(extractJsonFromText(text));
 }

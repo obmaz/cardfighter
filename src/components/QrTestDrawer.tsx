@@ -1,5 +1,5 @@
 import { RaidDialog } from './RaidDialog';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import { BookOpen, Bot, Play, QrCode, Trash2, X } from 'lucide-react';
 import { CARDS, getCardsForSeeker, SEEKER_ROSTER } from '../data/cards';
@@ -16,7 +16,7 @@ interface QrTestDrawerProps {
   p1Seeker: SeekerId;
   p2Seeker: SeekerId;
   onSimulateScan: (qrCode: string) => string | undefined;
-  onSimulateAiImage?: (imageDataUrl: string) => void;
+  onSimulateAiImage?: (imageDataUrl: string, sampleColor: VisionSampleCard['colorKey']) => void;
   grimoire?: DiscoveredAiCard[];
   onCastGrimoireCard?: (card: DiscoveredAiCard) => void;
   onClearGrimoire?: () => void;
@@ -134,6 +134,13 @@ export function QrTestDrawer({
   const [manualInput, setManualInput] = useState('');
   const [busySampleId, setBusySampleId] = useState<string | null>(null);
 
+  const pendingSample = useRef<symbol | null>(null);
+  useLayoutEffect(() => {
+    setBusySampleId(null);
+    setManualError('');
+    return () => { pendingSample.current = null; };
+  }, [open]);
+
   const cards = useMemo(() => {
     if (tab === 'p1') return getCardsForSeeker(p1Seeker);
     if (tab === 'p2') return getCardsForSeeker(p2Seeker);
@@ -163,15 +170,17 @@ export function QrTestDrawer({
 
   const handleSampleAiAnalyze = async (sample: VisionSampleCard) => {
     if (!onSimulateAiImage || busySampleId) return;
+    const request = Symbol();
+    pendingSample.current = request;
     setBusySampleId(sample.id);
     try {
       const dataUrl = await sampleToJpegDataUrl(sample);
-      if (dataUrl) {
-        onSimulateAiImage(dataUrl);
+      if (pendingSample.current === request && dataUrl) {
+        onSimulateAiImage(dataUrl, sample.colorKey);
         onClose();
       }
     } finally {
-      setBusySampleId(null);
+      if (pendingSample.current === request) setBusySampleId(null);
     }
   };
 
@@ -388,7 +397,7 @@ export function QrTestDrawer({
                 ))}
               </div>
 
-              {selectedQrCard && (
+              {selectedQrCard && cards.includes(selectedQrCard) && (
                 <div className="qr-preview-box">
                   <div className="qr-preview-head">
                     <strong>{selectedQrCard.name}</strong>

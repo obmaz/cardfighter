@@ -25,6 +25,7 @@ it('keeps valid entries beside corrupt records and supports codices predating di
 it('can record, reuse and clear cards with browser storage unavailable', () => {
   vi.stubGlobal('window', {});
   vi.stubGlobal('localStorage', undefined);
+  expect(recordAiCardToGrimoire(action, false)[0].timesUsed).toBe(0);
   recordAiCardToGrimoire(action);
   expect(recordAiCardToGrimoire(action)[0].timesUsed).toBe(2);
   clearAiGrimoire();

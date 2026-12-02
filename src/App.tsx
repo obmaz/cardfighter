@@ -270,18 +270,20 @@ export function App() {
     setAiConfig(next);
   };
 
-  const castAiAction = useCallback((action: AiCardAction, source: string) => {
+  const castAiAction = useCallback((action: AiCardAction, source: 'AI' | '도감') => {
     const result = applyAiCardAction(session.current.game, action);
     setGame(result.state, result.error ? 'keep' : 'push');
+    if (source === 'AI' || !result.error) {
+      setGrimoire(recordAiCardToGrimoire(action, !result.error));
+    }
     if (result.error) {
       setScanStatus({ text: result.error, isError: true });
       return;
     }
-    setGrimoire(recordAiCardToGrimoire(action));
     setScanStatus({ text: `[${source}] ${action.cardName} → ${action.skillTitle} (${result.state.logs[0].damageDealt})` });
   }, [session, setGame]);
 
-  const handleCaptureForAi = async (imageDataUrl: string) => {
+  const handleCaptureForAi = async (imageDataUrl: string, sampleColor?: AiCardAction['color']) => {
     if (analysis.current || game !== session.current.game || game.phase !== 'coop_turn' || game.pendingColorChoice) return;
     if (!isAiConfigured(aiConfig)) {
       setScanStatus({ text: '먼저 AI 연결 정보를 입력하세요.', isError: true });
@@ -293,7 +295,7 @@ export function App() {
     setAiBusy(true);
     setScanStatus({ text: AI_READING });
     try {
-      const action = await analyzeCardWithAI(imageDataUrl, game.boss, aiConfig, controller.signal);
+      const action = await analyzeCardWithAI(imageDataUrl, game.boss, aiConfig, controller.signal, sampleColor);
       if (!controller.signal.aborted && game === session.current.game) castAiAction(action, 'AI');
     } catch (err) {
       if (!controller.signal.aborted && game === session.current.game) {

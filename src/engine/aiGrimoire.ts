@@ -14,17 +14,17 @@ export function loadAiGrimoire(): DiscoveredAiCard[] {
   return parsed.filter((card): card is DiscoveredAiCard =>
     isRecord(card) && typeof card.id === 'string'
     && typeof card.cardName === 'string' && Boolean(card.cardName.trim())
-    && ['red', 'blue', 'green', 'lantern'].includes(String(card.color))
-    && typeof card.color === 'string' && typeof card.skillTitle === 'string'
+    && typeof card.color === 'string' && ['red', 'blue', 'green', 'lantern'].includes(card.color)
+    && typeof card.skillTitle === 'string'
     && isIntegerInRange(card.damage, 1, 15) && isIntegerInRange(card.guard, 0, 5)
     && typeof card.disruptChallenge === 'boolean' && typeof card.battleCry === 'string'
     && typeof card.specialNote === 'string' && typeof card.lastSeenAt === 'string'
-    && isIntegerInRange(card.timesUsed, 1)
+    && isIntegerInRange(card.timesUsed, 0)
   ).slice(0, MAX_GRIMOIRE_CARDS);
 }
 
 export function recordAiCardToGrimoire(
-  action: AiCardAction,
+  action: AiCardAction, used = true,
 ): DiscoveredAiCard[] {
   const existing = loadAiGrimoire();
   const id = makeCardId(action);
@@ -41,7 +41,7 @@ export function recordAiCardToGrimoire(
     disruptChallenge: action.disruptChallenge,
     specialNote: action.specialNote,
     battleCry: action.battleCry,
-    timesUsed: (prev?.timesUsed ?? 0) + 1,
+    timesUsed: (prev?.timesUsed ?? 0) + (used ? 1 : 0),
     lastSeenAt: now,
   };
 
