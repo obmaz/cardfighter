@@ -1325,6 +1325,7 @@ export function App() {
               그로기: 라운드 내 반응 2회 또는 3보호막 모두 파쇄 (반격 무효 · 피해 +25%) | 트리플 체인: 부스트 2장 연결 (+4 · 공명 +15)
             </p>
             <ul className="gimmick-list">
+              <li>현재 난이도에서 보스 체력이 {scaledCurrentBoss.phase2HpThreshold} 이하가 되면 2페이즈에 진입합니다.</li>
               {bossTpl.gimmickSummary.map((line, idx) => (
                 <li key={idx}>{line}</li>
               ))}
