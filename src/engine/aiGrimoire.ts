@@ -1,29 +1,26 @@
+import { isRecord, isIntegerInRange, readStoredJson, writeStoredJson } from '../storage';
 import type { AiCardAction, DiscoveredAiCard } from '../types/game';
 
 const GRIMOIRE_STORAGE_KEY = 'aetheria_ai_grimoire_v1';
 const MAX_GRIMOIRE_CARDS = 24;
-
-function canUseStorage(): boolean {
-  return typeof window !== 'undefined' && typeof localStorage !== 'undefined';
-}
 
 function makeCardId(action: AiCardAction): string {
   return `${action.color}:${action.cardName.trim().toLowerCase()}`;
 }
 
 export function loadAiGrimoire(): DiscoveredAiCard[] {
-  if (!canUseStorage()) {
-    return [];
-  }
-  try {
-    const raw = localStorage.getItem(GRIMOIRE_STORAGE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return parsed.slice(0, MAX_GRIMOIRE_CARDS);
-  } catch {
-    return [];
-  }
+  const parsed = readStoredJson(GRIMOIRE_STORAGE_KEY);
+  if (!Array.isArray(parsed)) return [];
+  return parsed.filter((card): card is DiscoveredAiCard =>
+    isRecord(card) && typeof card.id === 'string'
+    && typeof card.cardName === 'string' && Boolean(card.cardName.trim())
+    && ['red', 'blue', 'green', 'lantern'].includes(String(card.color))
+    && typeof card.color === 'string' && typeof card.skillTitle === 'string'
+    && isIntegerInRange(card.damage, 1, 15) && isIntegerInRange(card.guard, 0, 5)
+    && typeof card.disruptChallenge === 'boolean' && typeof card.battleCry === 'string'
+    && typeof card.specialNote === 'string' && typeof card.lastSeenAt === 'string'
+    && isIntegerInRange(card.timesUsed, 1)
+  ).slice(0, MAX_GRIMOIRE_CARDS);
 }
 
 export function recordAiCardToGrimoire(
@@ -49,27 +46,12 @@ export function recordAiCardToGrimoire(
   };
 
   const updated = [entry, ...existing.filter((item) => item.id !== id)]
-    .sort((a, b) => b.lastSeenAt.localeCompare(a.lastSeenAt))
     .slice(0, MAX_GRIMOIRE_CARDS);
 
-  if (canUseStorage()) {
-    try {
-      localStorage.setItem(GRIMOIRE_STORAGE_KEY, JSON.stringify(updated));
-    } catch {
-      // Ignore storage quota issues
-    }
-  }
-
+  writeStoredJson(GRIMOIRE_STORAGE_KEY, updated);
   return updated;
 }
 
 export function clearAiGrimoire(): void {
-  if (!canUseStorage()) {
-    return;
-  }
-  try {
-    localStorage.removeItem(GRIMOIRE_STORAGE_KEY);
-  } catch {
-    // Ignore storage issues
-  }
+  writeStoredJson(GRIMOIRE_STORAGE_KEY, null);
 }

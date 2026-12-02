@@ -1,3 +1,4 @@
+import { isRecord, readStoredJson, writeStoredJson } from '../storage';
 import type { AiCardAction, BaseColor, BossState } from '../types/game';
 
 export type AiProviderMode = 'demo' | 'local' | 'gemini' | 'openai';
@@ -27,21 +28,19 @@ export const DEFAULT_AI_CONFIG: AiAgentConfig = {
 };
 
 export function loadAiConfig(): AiAgentConfig {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return DEFAULT_AI_CONFIG;
-    return { ...DEFAULT_AI_CONFIG, ...JSON.parse(raw) };
-  } catch {
-    return DEFAULT_AI_CONFIG;
+  const raw = readStoredJson(STORAGE_KEY);
+  const config = { ...DEFAULT_AI_CONFIG };
+  if (!isRecord(raw)) return config;
+  for (const key of Object.keys(config) as (keyof AiAgentConfig)[]) {
+    const value = raw[key];
+    if (key !== 'mode' && typeof value === 'string') config[key] = value;
   }
+  if (raw.mode === 'local' || raw.mode === 'gemini' || raw.mode === 'openai') config.mode = raw.mode;
+  return config;
 }
 
 export function saveAiConfig(config: AiAgentConfig): void {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(config));
-  } catch {
-    // Ignore storage quota issues
-  }
+  writeStoredJson(STORAGE_KEY, config);
 }
 
 export function isAiConfigured(config: AiAgentConfig): boolean {

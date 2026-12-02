@@ -1,4 +1,6 @@
-import { DIFFICULTY_META } from '../data/bosses';
+import { isRecord, isIntegerInRange, readStoredJson, writeStoredJson } from '../storage';
+import { RELIC_CATALOG } from '../data/relics';
+import { BOSS_TEMPLATES, DIFFICULTY_META } from '../data/bosses';
 import type {
   BossClearRecord,
   BossId,
@@ -63,17 +65,22 @@ export function computeRaidGrade(state: GameState): {
 }
 
 export function loadRaidCodex(): Partial<Record<BossId, BossClearRecord>> {
-  if (typeof window === 'undefined' || typeof localStorage === 'undefined') {
-    return {};
+  const parsed = readStoredJson(CODEX_STORAGE_KEY);
+  const codex: Partial<Record<BossId, BossClearRecord>> = {};
+  if (!isRecord(parsed)) return codex;
+  for (const bossId of Object.keys(BOSS_TEMPLATES) as BossId[]) {
+    const rec = parsed[bossId];
+    if (isRecord(rec) && rec.bossId === bossId
+      && typeof rec.bestRank === 'string' && Object.hasOwn(RANK_ORDER, rec.bestRank)
+      && isIntegerInRange(rec.clears, 1) && isIntegerInRange(rec.bestRounds, 1)
+      && isIntegerInRange(rec.bestScore, 0) && typeof rec.updatedAt === 'string'
+      && typeof rec.lastRelicId === 'string' && Object.hasOwn(RELIC_CATALOG, rec.lastRelicId)
+      && (rec.bestDifficulty === undefined || (typeof rec.bestDifficulty === 'string'
+        && Object.hasOwn(DIFFICULTY_META, rec.bestDifficulty)))) {
+      codex[bossId] = rec as unknown as BossClearRecord;
+    }
   }
-  try {
-    const raw = localStorage.getItem(CODEX_STORAGE_KEY);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw);
-    return typeof parsed === 'object' && parsed !== null ? parsed : {};
-  } catch {
-    return {};
-  }
+  return codex;
 }
 
 export function recordVictoryToCodex(
@@ -120,13 +127,6 @@ export function recordVictoryToCodex(
     },
   };
 
-  if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
-    try {
-      localStorage.setItem(CODEX_STORAGE_KEY, JSON.stringify(updated));
-    } catch {
-      // Ignore storage quota errors
-    }
-  }
-
+  writeStoredJson(CODEX_STORAGE_KEY, updated);
   return updated;
 }
