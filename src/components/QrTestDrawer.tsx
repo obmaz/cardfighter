@@ -199,7 +199,6 @@ export function QrTestDrawer({
           </button>
         </div>
 
-        {/* Manual QR text test */}
         <form
           className="manual-qr-form"
           onSubmit={(e) => {

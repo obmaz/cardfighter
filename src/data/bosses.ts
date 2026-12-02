@@ -275,12 +275,6 @@ export function createInitialBossState(
   const tpl = BOSS_TEMPLATES[bossId];
   const scaled = getScaledBossStats(bossId, difficulty);
   const initialIntent = createBossIntent(bossId, 1, 1);
-  const nextIntentText =
-    bossId === 'kalos_prime'
-      ? '무적 결계 전개 중 · 파랑 플라스크를 깨서 랜턴을 충전하라'
-      : bossId === 'chronos_wyrm'
-        ? `가속 태세 (+1 반격) · ${initialIntent.title} (${initialIntent.description})`
-        : `${initialIntent.title} · ${initialIntent.description}`;
 
   return {
     id: tpl.id,
@@ -298,7 +292,6 @@ export function createInitialBossState(
     voidGauge: 0,
     wellTriggered: false,
     challenges: [],
-    nextIntentText,
     baseCounterAttack: scaled.baseCounterAttack,
     phase: 1,
     phase2Triggered: false,

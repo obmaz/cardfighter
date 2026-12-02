@@ -1,8 +1,6 @@
 import type { BaseColor } from '../types/game';
 
-/** Painted UI sprite components backed by /public/assets/ui PNGs */
-
-export function SkullEmblemSvg({ size = 34 }: { size?: number }) {
+export function SkullEmblem({ size = 34 }: { size?: number }) {
   return (
     <img
       src="./assets/ui/skull.png"
@@ -16,7 +14,7 @@ export function SkullEmblemSvg({ size = 34 }: { size?: number }) {
   );
 }
 
-export function GearEmblemSvg({ size = 48 }: { size?: number }) {
+export function GearEmblem({ size = 48 }: { size?: number }) {
   return (
     <img
       src="./assets/ui/gear.png"
@@ -30,7 +28,7 @@ export function GearEmblemSvg({ size = 48 }: { size?: number }) {
   );
 }
 
-export function HourglassSvg({ size = 40 }: { size?: number }) {
+export function HourglassIcon({ size = 40 }: { size?: number }) {
   return (
     <img
       src="./assets/ui/hourglass.png"
@@ -44,7 +42,7 @@ export function HourglassSvg({ size = 40 }: { size?: number }) {
   );
 }
 
-export function RubyHeartSvg({ size = 42 }: { size?: number }) {
+export function RubyHeart({ size = 42 }: { size?: number }) {
   return (
     <img
       src="./assets/ui/heart.png"
@@ -58,7 +56,7 @@ export function RubyHeartSvg({ size = 42 }: { size?: number }) {
   );
 }
 
-export function ShieldCrestSvg({
+export function ShieldCrest({
   color,
   broken,
   size = 56,
@@ -81,7 +79,7 @@ export function ShieldCrestSvg({
   );
 }
 
-export function ElementEmblemSvg({
+export function ElementEmblem({
   color,
   size = 34,
 }: {

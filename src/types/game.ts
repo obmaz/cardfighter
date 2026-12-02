@@ -95,7 +95,6 @@ export interface BossClearRecord {
 }
 
 export type RoundPhase =
-  | 'boss_stance'
   | 'coop_turn'
   | 'boss_counter'
   | 'maintenance'
@@ -219,11 +218,10 @@ export interface BossState {
   isUnstable: boolean; // +50% incoming damage
   isOverheated: boolean;
   overheatedColor: BaseColor | null;
-  invulnerable: boolean; // Kalos Prime barrier until Lantern used
-  voidGauge: number; // Kalos Prime 0..3
-  wellTriggered: boolean; // Vainglory Core <=25 HP phase
+  invulnerable: boolean;
+  voidGauge: number;
+  wellTriggered: boolean;
   challenges: ChallengeCard[];
-  nextIntentText: string;
   baseCounterAttack: number;
   phase: 1 | 2;
   phase2Triggered: boolean;

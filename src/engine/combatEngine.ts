@@ -302,7 +302,6 @@ function checkAndApplyPhase2(prevState: GameState): GameState {
     subtitle: tpl.phase2Title,
     baseCounterAttack: boss.baseCounterAttack + 1,
     intent: abyssIntent,
-    nextIntentText: `${abyssIntent.title} · ${abyssIntent.description}`,
   };
 
   if (boss.id === 'vainglory_core') {
@@ -627,7 +626,6 @@ function resolveCardExecution(
   }
   let state = pending ? clearPendingColorChoice(prevState) : prevState;
 
-  // Handle Kinfire Lantern scan
   if (card.color === 'lantern') {
     const chargedPlayerIdx = card.id === 'KD_LANTERN_01' ? 0
       : card.id === 'KD_LANTERN_02' ? 1
@@ -702,7 +700,6 @@ function resolveCardExecution(
     return { state };
   }
 
-  // Standard / Dual / Colorless cards
   const allowedColors = getAllowedColors(card.color);
   const currentChain = state.activeChain;
 
@@ -742,7 +739,6 @@ function resolveCardExecution(
     consumedEchoNote = '파쇄 잔류기 +3 피해';
   }
 
-  // Elemental Primer & Reaction resolution
   const { nextPrimed, reaction } = resolveElementalReaction(
     state.boss.primedElement,
     resolvedColor,
@@ -794,7 +790,6 @@ function resolveCardExecution(
     echoAttackBonus +
     weaknessBonus;
 
-  // Decrement estimated hand count for scanned player
   const actingPlayer = state.players[ownerSlot];
   const updatedPlayers: [PlayerState, PlayerState] = [
     ownerSlot === 0
@@ -811,11 +806,9 @@ function resolveCardExecution(
       : state.players[1],
   ];
 
-  // Heal keyword
   const healAmount = card.keywords.includes('heal') ? 1 : 0;
   const nextTeamHp = Math.min(state.maxTeamHp, state.teamHp + healAmount);
 
-  // Challenge disruption (matching requiredColor, Green, disrupt keyword, or Chrono reaction)
   const clearedChallenges: ChallengeCard[] = [];
   const firstDisrupt = removeMatchingChallenge(
     state.boss.challenges,
@@ -868,7 +861,6 @@ function resolveCardExecution(
   const shieldDamage = shieldColors.reduce((sum, c) => sum + state.boss.shields[c] - nextShields[c], 0);
   const shieldBrokenNow = brokenColors.length > 0;
 
-  // Lantern charging triggers
   let lanternChargedMsg = '';
   const finalPlayers: [PlayerState, PlayerState] = [{ ...updatedPlayers[0] }, { ...updatedPlayers[1] }];
 
@@ -888,7 +880,6 @@ function resolveCardExecution(
 
   const newBossHp = Math.max(0, state.boss.hp - hpDamage);
 
-  // Adaptive AI tracking
   const nextColorCounts = {
     ...state.roundColorCounts,
     [resolvedColor]: state.roundColorCounts[resolvedColor] + 1,
@@ -923,7 +914,6 @@ function resolveCardExecution(
     justOverheated = true;
   }
 
-  // Update activeChain
   const nextChain = isBoost
     ? {
         ...state.activeChain,
@@ -1076,7 +1066,6 @@ function resolveCardExecution(
     ].slice(0, 30),
   };
 
-  // Emit visual FX events
   if (dice) {
     state = pushEvent(state, {
       kind: 'dice_roll',
@@ -1168,7 +1157,7 @@ export function resolveBossCounterPhase(prevState: GameState): GameState {
           round: state.round,
           qrCode: 'BOSS_COUNTER',
           cardName: `${state.boss.name} [그로기]`,
-          playerName: '보스 AI',
+          playerName: state.boss.name,
           resolvedColor: 'lantern' as const,
           isBoost: false,
           damageDealt: 0,
@@ -1256,7 +1245,7 @@ export function resolveBossCounterPhase(prevState: GameState): GameState {
         round: state.round,
         qrCode: 'BOSS_COUNTER',
         cardName: `${state.boss.name} [${intent.title}]`,
-        playerName: '보스 AI',
+        playerName: state.boss.name,
         resolvedColor: 'red' as const,
         isBoost: false,
         damageDealt: netDamage,
@@ -1333,8 +1322,6 @@ export function declareExhaustion(prevState: GameState, playerSlot: 0 | 1): Game
       : state.players[1],
   ];
 
-  // Vainglory Core exhaustion penalty: -1 Team HP
-  // Kalos Prime exhaustion reaction: +1 Void Gauge -> at 3, -4 Team HP AoE
   let teamHp = state.teamHp;
   let voidGauge = state.boss.voidGauge;
   let note = `손패 ${nextMaxHand}장 보충 (최대 핸드 ${nextMaxHand})`;
@@ -1421,13 +1408,6 @@ export function startNextRound(prevState: GameState): GameState {
         : 'accelerate'
       : null;
 
-  const nextIntentText =
-    prevState.boss.id === 'kalos_prime'
-      ? `무적 결계 재전개 · [${nextIntent.title}] ${nextIntent.description}`
-      : prevState.boss.id === 'chronos_wyrm'
-        ? `${nextTemporalStance === 'accelerate' ? '가속 태세 (+1 반격)' : '역행 태세 (보호막 잔존 시 +2 회복)'} · [${nextIntent.title}] ${nextIntent.description}`
-        : `[${nextIntent.title}] ${nextIntent.description} (R${nextShields.red}/G${nextShields.green}/B${nextShields.blue})`;
-
   let state: GameState = {
     ...prevState,
     round: nextRound,
@@ -1464,7 +1444,6 @@ export function startNextRound(prevState: GameState): GameState {
         prevState.roundColorCounts,
         nextRound,
       ),
-      nextIntentText,
     },
   };
 

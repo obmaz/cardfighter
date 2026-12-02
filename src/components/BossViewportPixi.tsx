@@ -116,7 +116,6 @@ export function BossViewportPixi({
     fresh.forEach(ev => sfx.playEffect(ev));
   }, [effectQueue, rendererFailed]);
 
-  // Subtle temporal chime when Chronos Wyrm flips stance
   useEffect(() => {
     const prev = prevStanceRef.current;
     if (
@@ -398,7 +397,6 @@ export function BossViewportPixi({
             : 0xffffff;
         }
 
-        // Sync transparent cutout boss sprite at commanding scale
         const tex = bossTextures[b.id];
         if (tex && activeSpriteBossId !== b.id) {
           bossArtHolder.removeChildren().forEach((c) => c.destroy());
@@ -431,7 +429,6 @@ export function BossViewportPixi({
         }
         bossFlashOverlay.visible = flashTimer > 0 && !hasSprite;
 
-        // Arena radial floor glow
         bgLayer.clear();
         const auraHex = isPhase2
           ? b.id === 'kalos_prime'
@@ -680,7 +677,6 @@ export function BossViewportPixi({
         const cx = w * 0.5;
         const cy = h * 0.40;
 
-        // Process queued FX events
         while (pendingEventsRef.current.length > 0) {
           const ev = pendingEventsRef.current.shift()!;
           const hex = COLOR_HEX[ev.color] ?? 0xffffff;
@@ -771,7 +767,6 @@ export function BossViewportPixi({
           }
         }
 
-        // Camera shake
         if (shakeTimer > 0) {
           shakeTimer = Math.max(0, shakeTimer - dt);
           world.x = (Math.random() - 0.5) * shakeStrength * 2;
@@ -786,7 +781,6 @@ export function BossViewportPixi({
 
         drawBoss(w, h, bossRef.current);
 
-        // Update particles
         for (let i = particles.length - 1; i >= 0; i--) {
           const p = particles[i];
           p.life -= dt;
@@ -802,7 +796,6 @@ export function BossViewportPixi({
           }
         }
 
-        // Update slashes
         for (let i = slashes.length - 1; i >= 0; i--) {
           const s = slashes[i];
           s.life -= dt;
@@ -815,7 +808,6 @@ export function BossViewportPixi({
           }
         }
 
-        // Update floating labels
         for (let i = floaters.length - 1; i >= 0; i--) {
           const f = floaters[i];
           f.life -= dt;

@@ -66,12 +66,12 @@ import { QrVisionScanner } from './components/QrVisionScanner';
 import { QrTestDrawer } from './components/QrTestDrawer';
 import { AiSettingsModal } from './components/AiSettingsModal';
 import {
-  ElementEmblemSvg,
-  GearEmblemSvg,
-  HourglassSvg,
-  RubyHeartSvg,
-  ShieldCrestSvg,
-  SkullEmblemSvg,
+  ElementEmblem,
+  GearEmblem,
+  HourglassIcon,
+  RubyHeart,
+  ShieldCrest,
+  SkullEmblem,
 } from './components/FantasyIcons';
 import { sfx } from './audio/sfx';
 import type {
@@ -114,7 +114,6 @@ function getBossPortraitUrl(bossId: BossId): string {
 }
 
 const PHASE_LABEL: Record<RoundPhase, string> = {
-  boss_stance: '보스 태세',
   coop_turn: '협력 턴',
   boss_counter: '보스 반격',
   maintenance: '정비 · 탈진',
@@ -179,10 +178,6 @@ export function App() {
     text: string;
     isError?: boolean;
   } | null>(null);
-
-  useEffect(() => {
-    document.title = 'AETHERIA: 비전 보스 레이드';
-  }, []);
 
   useEffect(() => {
     if (game.phase === 'victory' && !victoryRecordedRef.current) {
@@ -524,7 +519,7 @@ export function App() {
           onClick={() => setHelpOpen(true)}
           title={`${game.boss.name} · 클릭하여 보스 기믹 보기`}
         >
-          <SkullEmblemSvg size={42} />
+          <SkullEmblem size={42} />
           <div className="skull-hp-meta">
             <div className="skull-hp-numbers">
               <strong>{game.boss.hp}</strong>
@@ -569,7 +564,7 @@ export function App() {
             aria-label="메뉴 및 설정"
             title="메뉴 · 테스트 덱 · AI 설정"
           >
-            <GearEmblemSvg size={50} />
+            <GearEmblem size={50} />
           </button>
         </div>
 
@@ -651,7 +646,6 @@ export function App() {
           )}
         </div>
 
-        {/* CENTER CIRCULAR AI VISION LENS + FLANKING PHASE / COUNTER CONTROLS */}
         <div className="vision-lens-dock">
           <div className="flank-pill counter-flank" title={game.boss.intent.description}>
             <Swords size={13} />
@@ -732,11 +726,11 @@ export function App() {
               >
                 {isWeak && <span className="pillar-weak-badge">약점+2</span>}
                 <div className="pillar-crest">
-                  <ShieldCrestSvg color={col} broken={broken} size={54} />
+                  <ShieldCrest color={col} broken={broken} size={54} />
                 </div>
                 <strong className="pillar-value">{val}</strong>
                 <div className="pillar-emblem-box">
-                  <ElementEmblemSvg color={col} size={36} />
+                  <ElementEmblem color={col} size={36} />
                 </div>
               </div>
             );
@@ -749,7 +743,7 @@ export function App() {
           onClick={() => setInfoOpen(true)}
           title={`라운드 ${game.round}/${game.maxRounds} · 전술 정보`}
         >
-          <HourglassSvg size={40} />
+          <HourglassIcon size={40} />
           <span className="corner-stat-pill">
             {game.round}
             <small>/{game.maxRounds}</small>
@@ -768,7 +762,7 @@ export function App() {
             </span>
           )}
           <span className="corner-stat-pill">{game.teamHp}</span>
-          <RubyHeartSvg size={42} />
+          <RubyHeart size={42} />
         </button>
       </div>
 
@@ -820,7 +814,7 @@ export function App() {
                 <QrCode size={18} className="menu-icon" />
                 <span className="menu-item-text">
                   <strong>테스트 덱 / QR</strong>
-                  <small>가상 스캔 카드 덱 (개발용)</small>
+                  <small>가상 QR 스캔 · 비전 샘플 · AI 도감</small>
                 </span>
               </button>
 

@@ -206,7 +206,7 @@ export function QrVisionScanner({
               const sx = Math.floor((vw - cropSize) / 2);
               const sy = Math.floor((vh - cropSize) / 2);
 
-              // 1. Vision motion energy check on tiny 96x96 ROI
+              // Sample motion at a lower resolution than QR decoding to reduce per-frame work.
               if (motionCtx) {
                 motionCtx.drawImage(video, sx, sy, cropSize, cropSize, 0, 0, 96, 96);
                 const imgData = motionCtx.getImageData(0, 0, 96, 96).data;
@@ -226,7 +226,6 @@ export function QrVisionScanner({
                 setMotionEnergy((prevEnergy) => prevEnergy * 0.65 + normalized * 0.35);
               }
 
-              // 2. QR decoding on sharp 360x360 ROI
               if (roiCtx) {
                 const targetSize = 360;
                 if (roiCanvas.width !== targetSize) {
@@ -313,7 +312,7 @@ export function QrVisionScanner({
     };
   }, [cameraActive, cameraRetryTick, facingMode, handleDetectedCode]);
 
-  // Hands-free Vision Auto-Trigger: arm on motion > 0.14, capture after < 0.05 for 900ms (4.5s cooldown)
+  // Require motion before waiting for the card to settle so a static scene does not retrigger capture.
   useEffect(() => {
     const clearStableTimer = () => {
       if (stableTimerRef.current !== null) {
@@ -500,7 +499,6 @@ export function QrVisionScanner({
           onChange={handleFileUpload}
         />
 
-        {/* Simple scan dock */}
         <div className="scanner-overlay-controls">
           <button
             type="button"
@@ -566,7 +564,6 @@ export function QrVisionScanner({
           </div>
         </div>
 
-        {/* Compact floating status top */}
         <div className="scanner-overlay-status">
           {uploadError && <span role="alert">{uploadError}</span>}
           <span className={lastScanStatus?.isError ? 'status-err' : 'status-ok'}>
