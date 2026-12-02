@@ -19,6 +19,7 @@ describe('card resolution', () => {
   it('debits the owner of a physical card and refuses decks outside the party', () => {
     const main = scanCard(createInitialGameState(), 'KD_KHOR_R06').state;
     const next = scanCard(main, 'KD_KHOR_R02').state;
+    expect(next.logs[0].isBoost).toBe(false);
     expect(next.players.map(p => p.cardsInHandEstimate)).toEqual([5, 7]);
     expect(scanCard(next, 'KD_ROLAND_B01').error).toBeTruthy();
     expect(declareExhaustion(next, 0).players[0].cardsInHandEstimate).toBe(6);

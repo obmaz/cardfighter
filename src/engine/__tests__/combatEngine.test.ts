@@ -185,8 +185,8 @@ describe('Kinfire Delve QR Boss Raid Combat Engine', () => {
     state = scanCard(state, 'KD_KHOR_R06', undefined, zeroDiceRng).state;
     expect(state.boss.primedElement).toBe('red');
 
-    // Same color keeps primer without reaction (boostValue 2 -> red shield 3 -> 1)
-    state = scanCard(state, 'KD_KHOR_R06', undefined, zeroDiceRng).state;
+    // Roland boosts with red (boostValue 2 -> red shield 3 -> 1) without consuming the primer
+    state = scanCard(state, 'KD_ROLAND_DRB2', undefined, zeroDiceRng).state;
     expect(state.boss.primedElement).toBe('red');
     expect(state.lastReaction).toBeNull();
 
@@ -527,9 +527,9 @@ describe('Kinfire Delve QR Boss Raid Combat Engine', () => {
     expect(stateA.effectQueue.some((e) => e.kind === 'boss_stagger')).toBe(true);
 
     // While staggered, incoming HP damage gets 1.25x bonus + shatter_echo (+3):
-    // KD_KHOR_R03 chains as boostValue 3 + 3 (shatter_echo) = 6; unstable + staggered = ceil(6 * 1.5 * 1.25) = 12
+    // KD_ASHA_R02 chains as boostValue 3 + 3 (shatter_echo) = 6; unstable + staggered = ceil(6 * 1.5 * 1.25) = 12
     const hpBeforeStaggerHit = stateA.boss.hp;
-    stateA = scanCard(stateA, 'KD_KHOR_R03', undefined, zeroDiceRng).state;
+    stateA = scanCard(stateA, 'KD_ASHA_R02', undefined, zeroDiceRng).state;
     expect(hpBeforeStaggerHit - stateA.boss.hp).toBe(12);
 
     // Counterattack is nullified (estimateBossCounter returns net 0; resolveBossCounterPhase deals 0)
@@ -984,7 +984,7 @@ describe('Kinfire Delve QR Boss Raid Combat Engine', () => {
     expect(getTacticalHint(state)).toContain('[파랑]');
 
     // Hit weaknessColor ('blue') with KD_KHOR_B01 (power 3, blue shield 3) -> 3 + 2 weakness = 5 -> breaks blue shield (3) + 2 HP dmg!
-    // Synergy: +15 main + 15 shield break + 5 weakness = +35 (from 30 -> 65? Wait: R1 had 2 red cards: +15 + 20 = 35 -> 35 + 35 = 70)
+    // The weakness hit grants +15 main, +15 shield break and +5 weakness.
     const hpBefore = state.boss.hp;
     const gaugeBefore = state.synergyGauge;
     state = scanCard(state, 'KD_KHOR_B01', undefined, zeroDiceRng).state;

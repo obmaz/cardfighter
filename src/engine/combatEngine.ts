@@ -704,8 +704,10 @@ function resolveCardExecution(
   const currentChain = state.activeChain;
 
   const chainColor = currentChain.resolvedColor;
+  const partner = currentChain.ownerSlot === 0 ? 1 : 0;
+  const partnerCanPlay = card.seeker === 'shared' || state.players[partner].seekerId === card.seeker;
   const canBoost = currentChain.mainCard && chainColor && chainColor !== 'lantern'
-    && currentChain.boostCards.length < 2 && allowedColors.includes(chainColor);
+    && partnerCanPlay && currentChain.boostCards.length < 2 && allowedColors.includes(chainColor);
   const resolvedColor = chosenColor && allowedColors.includes(chosenColor) ? chosenColor
     : canBoost ? chainColor : allowedColors.length === 1 ? allowedColors[0] : null;
 
@@ -715,9 +717,7 @@ function resolveCardExecution(
 
   const isBoost = Boolean(canBoost && resolvedColor === chainColor);
   if (!isBoost) state = commitCurrentChain(state);
-  const partner = state.activeChain.ownerSlot === 0 ? 1 : 0;
-  const ownerSlot = isBoost && (card.seeker === 'shared' || state.players[partner].seekerId === card.seeker)
-    ? partner : resolveCardOwnerSlot(state, card);
+  const ownerSlot = isBoost ? partner : resolveCardOwnerSlot(state, card);
 
   const dice = rollDice(card.diceCount, resolvedColor, state.nextEventId, rng);
   const baseValue = isBoost ? card.boostValue : card.power;
