@@ -112,7 +112,8 @@ export function BossViewportPixi({
   const bossRef = useRef<BossState>(boss);
   bossRef.current = boss;
 
-  const processedIdRef = useRef<number>(0);
+  const previousQueue = useRef<CombatEffectEvent[]>([]);
+  const [rendererFailed, setRendererFailed] = useState(false);
   const pendingEventsRef = useRef<CombatEffectEvent[]>([]);
   const prevStanceRef = useRef<{ bossId: BossId; stance: TemporalStance | null }>({
     bossId: boss.id,
@@ -121,31 +122,22 @@ export function BossViewportPixi({
 
   const [visibleCutIn, setVisibleCutIn] = useState<ScanLogEntry | null>(null);
 
-  // Reset event tracking on raid restart / boss switch
   useEffect(() => {
-    processedIdRef.current = 0;
-    pendingEventsRef.current = [];
-  }, [boss.id]);
-
-  // Enqueue unseen events (and reset cursor when effectQueue restarts from id 1)
-  useEffect(() => {
-    if (effectQueue.length === 0) {
-      processedIdRef.current = 0;
+    const previous = previousQueue.current;
+    previousQueue.current = effectQueue;
+    const last = effectQueue.at(-1);
+    if (!last || (previous.includes(last) && last !== previous.at(-1))) {
+      // Undo restored a snapshot. Its effects have already played.
       pendingEventsRef.current = [];
       return;
     }
-    const maxId = effectQueue[effectQueue.length - 1].id;
-    if (maxId < processedIdRef.current) {
-      processedIdRef.current = 0;
-      pendingEventsRef.current = [];
-    }
-    const fresh = effectQueue.filter((e) => e.id > processedIdRef.current);
-    if (fresh.length > 0) {
-      processedIdRef.current = fresh[fresh.length - 1].id;
-      pendingEventsRef.current.push(...fresh);
-      fresh.forEach((ev) => sfx.playEffect(ev));
-    }
-  }, [effectQueue]);
+    const cursor = previous.at(-1);
+    const index = cursor ? effectQueue.indexOf(cursor) : -1;
+    if (index < 0) pendingEventsRef.current = [];
+    const fresh = effectQueue.slice(index + 1);
+    if (!rendererFailed) pendingEventsRef.current.push(...fresh);
+    fresh.forEach(ev => sfx.playEffect(ev));
+  }, [effectQueue, rendererFailed]);
 
   // Subtle temporal chime when Chronos Wyrm flips stance
   useEffect(() => {
@@ -163,7 +155,7 @@ export function BossViewportPixi({
 
   // Auto-fading skill cut-in toast
   useEffect(() => {
-    if (!latestLog) {
+    if (minimalHud || !latestLog) {
       setVisibleCutIn(null);
       return;
     }
@@ -172,13 +164,14 @@ export function BossViewportPixi({
       setVisibleCutIn((cur) => (cur?.id === latestLog.id ? null : cur));
     }, 2200);
     return () => window.clearTimeout(timer);
-  }, [latestLog?.id]);
+  }, [latestLog, minimalHud]);
 
   useEffect(() => {
     const host = hostRef.current;
     if (!host) return;
 
     let destroyed = false;
+    let initialized = false;
     const app = new Application();
 
     const particles: Particle[] = [];
@@ -200,8 +193,9 @@ export function BossViewportPixi({
         resizeTo: host,
       });
 
+      initialized = true;
       if (destroyed) {
-        app.destroy(true);
+        app.destroy(true, { children: true });
         return;
       }
 
@@ -870,15 +864,16 @@ export function BossViewportPixi({
       });
     };
 
-    void initPixi();
+    void initPixi().catch(() => {
+      if (!destroyed) {
+        pendingEventsRef.current = [];
+        setRendererFailed(true);
+      }
+    });
 
     return () => {
       destroyed = true;
-      try {
-        app.destroy(true);
-      } catch {
-        // Ignore teardown race if init was aborted mid-flight
-      }
+      if (initialized) app.destroy(true, { children: true });
     };
   }, []);
 
@@ -887,6 +882,7 @@ export function BossViewportPixi({
   return (
     <div className={`boss-viewport ${boss.phase === 2 ? 'viewport-phase2' : ''}`}>
       <div ref={hostRef} className="boss-pixi-canvas" />
+      {rendererFailed && <img className="boss-fallback-art" src={`./assets/${boss.id}.png`} alt={boss.name} />}
 
       {/* Shield Slots Overlay (hidden in minimal full-bleed edge HUD) */}
       {!minimalHud && (

@@ -888,3 +888,12 @@ body,
     width: 56px;
   }
 }
+
+.boss-fallback-art {
+  position: absolute;
+  top: 40%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(70%, 300px);
+  pointer-events: none;
+}

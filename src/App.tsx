@@ -511,7 +511,7 @@ export function App() {
           <BossViewportPixi
             boss={game.boss}
             effectQueue={game.effectQueue}
-            lastDiceRoll={game.lastDiceRoll}
+            lastDiceRoll={game.phase === 'coop_turn' && game.logs[0]?.round === game.round && game.lastDiceRoll?.id === game.logs[0]?.id ? game.lastDiceRoll : null}
             latestLog={game.logs[0] ?? null}
             minimalHud
           />
@@ -603,7 +603,7 @@ export function App() {
             </div>
           )}
 
-          {game.lastReaction ? (
+          {game.phase === 'coop_turn' && game.lastReaction && game.lastReaction.id === game.logs[0]?.id && game.logs[0]?.round === game.round ? (
             <div
               key={game.lastReaction.id}
               className={`hero-prompt-text reaction-glow-${game.lastReaction.kind}`}
