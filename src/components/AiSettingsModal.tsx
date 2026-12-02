@@ -1,5 +1,5 @@
 import { RaidDialog } from './RaidDialog';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Bot, CheckCircle2, Cpu, KeyRound, Sparkles, X } from 'lucide-react';
 import {
   testAiConnection,
@@ -27,33 +27,46 @@ export function AiSettingsModal({
     message: string;
   } | null>(null);
 
+  const connectionTest = useRef<AbortController | null>(null);
   useEffect(() => {
     if (open) {
       setDraft(config);
+      setTesting(false);
       setTestResult(null);
     }
+    return () => connectionTest.current?.abort();
   }, [open, config]);
+
+  const changeDraft = (next: AiAgentConfig) => {
+    connectionTest.current?.abort();
+    setDraft(next);
+    setTesting(false);
+    setTestResult(null);
+  };
 
   if (!open) return null;
 
   const setMode = (mode: AiProviderMode) => {
-    setTestResult(null);
-    setDraft((prev) => ({ ...prev, mode }));
+    changeDraft({ ...draft, mode });
   };
 
   const handleTest = async () => {
+    const controller = new AbortController();
+    connectionTest.current = controller;
     setTesting(true);
     setTestResult(null);
     try {
-      const msg = await testAiConnection(draft);
+      const msg = await testAiConnection(draft, controller.signal);
+      if (controller.signal.aborted) return;
       setTestResult({ ok: true, message: msg });
     } catch (err) {
+      if (controller.signal.aborted) return;
       setTestResult({
         ok: false,
         message: err instanceof Error ? err.message : '연결 실패',
       });
     } finally {
-      setTesting(false);
+      if (!controller.signal.aborted) setTesting(false);
     }
   };
 
@@ -125,7 +138,7 @@ export function AiSettingsModal({
                 className="text-input"
                 value={draft.localEndpoint}
                 onChange={(e) =>
-                  setDraft({ ...draft, localEndpoint: e.target.value })
+                  changeDraft({ ...draft, localEndpoint: e.target.value })
                 }
                 placeholder="http://localhost:11434/v1/chat/completions"
               />
@@ -138,7 +151,7 @@ export function AiSettingsModal({
                   className="text-input"
                   value={draft.localModel}
                   onChange={(e) =>
-                    setDraft({ ...draft, localModel: e.target.value })
+                    changeDraft({ ...draft, localModel: e.target.value })
                   }
                   placeholder="qwen2.5vl / llava"
                 />
@@ -150,7 +163,7 @@ export function AiSettingsModal({
                   className="text-input"
                   value={draft.localApiKey}
                   onChange={(e) =>
-                    setDraft({ ...draft, localApiKey: e.target.value })
+                    changeDraft({ ...draft, localApiKey: e.target.value })
                   }
                   placeholder="로컬 서버 불필요 시 공백"
                 />
@@ -168,7 +181,7 @@ export function AiSettingsModal({
                 className="text-input"
                 value={draft.geminiApiKey}
                 onChange={(e) =>
-                  setDraft({ ...draft, geminiApiKey: e.target.value })
+                  changeDraft({ ...draft, geminiApiKey: e.target.value })
                 }
                 placeholder="AIza..."
               />
@@ -180,7 +193,7 @@ export function AiSettingsModal({
                 className="text-input"
                 value={draft.geminiModel}
                 onChange={(e) =>
-                  setDraft({ ...draft, geminiModel: e.target.value })
+                  changeDraft({ ...draft, geminiModel: e.target.value })
                 }
                 placeholder="gemini-2.5-flash"
               />
@@ -197,7 +210,7 @@ export function AiSettingsModal({
                 className="text-input"
                 value={draft.openaiApiKey}
                 onChange={(e) =>
-                  setDraft({ ...draft, openaiApiKey: e.target.value })
+                  changeDraft({ ...draft, openaiApiKey: e.target.value })
                 }
                 placeholder="sk-..."
               />
@@ -209,7 +222,7 @@ export function AiSettingsModal({
                 className="text-input"
                 value={draft.openaiModel}
                 onChange={(e) =>
-                  setDraft({ ...draft, openaiModel: e.target.value })
+                  changeDraft({ ...draft, openaiModel: e.target.value })
                 }
                 placeholder="gpt-4o-mini"
               />
