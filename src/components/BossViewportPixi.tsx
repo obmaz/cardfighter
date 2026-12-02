@@ -15,7 +15,6 @@ import type {
   BossState,
   CombatEffectEvent,
   DiceRollSummary,
-  ScanLogEntry,
   TemporalStance,
 } from '../types/game';
 import { sfx } from '../audio/sfx';
@@ -24,8 +23,6 @@ interface BossViewportPixiProps {
   boss: BossState;
   effectQueue: CombatEffectEvent[];
   lastDiceRoll: DiceRollSummary | null;
-  latestLog?: ScanLogEntry | null;
-  minimalHud?: boolean;
 }
 
 interface Particle {
@@ -67,23 +64,6 @@ const DICE_COLOR_BADGE: Record<string, { label: string; cls: string }> = {
   blank: { label: '공백 +0', cls: 'die-blank' },
 };
 
-const PRIMER_META: Record<BaseColor, { title: string; comboHint: string; cls: string }> = {
-  red: {
-    title: '불꽃 대기',
-    comboHint: '+파랑=융해 · +초록=파쇄',
-    cls: 'primer-red',
-  },
-  green: {
-    title: '기교 대기',
-    comboHint: '+빨강=파쇄 · +파랑=균열',
-    cls: 'primer-green',
-  },
-  blue: {
-    title: '지혜 대기',
-    comboHint: '+빨강=융해 · +초록=균열',
-    cls: 'primer-blue',
-  },
-};
 
 function getReactionHues(ev: CombatEffectEvent): [number, number] {
   if (ev.label.includes('융해')) return [COLOR_HEX.red, COLOR_HEX.blue];
@@ -105,8 +85,6 @@ export function BossViewportPixi({
   boss,
   effectQueue,
   lastDiceRoll,
-  latestLog = null,
-  minimalHud = true,
 }: BossViewportPixiProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const bossRef = useRef<BossState>(boss);
@@ -120,7 +98,6 @@ export function BossViewportPixi({
     stance: boss.temporalStance,
   });
 
-  const [visibleCutIn, setVisibleCutIn] = useState<ScanLogEntry | null>(null);
 
   useEffect(() => {
     const previous = previousQueue.current;
@@ -153,18 +130,6 @@ export function BossViewportPixi({
     prevStanceRef.current = { bossId: boss.id, stance: boss.temporalStance };
   }, [boss.id, boss.temporalStance]);
 
-  // Auto-fading skill cut-in toast
-  useEffect(() => {
-    if (minimalHud || !latestLog) {
-      setVisibleCutIn(null);
-      return;
-    }
-    setVisibleCutIn(latestLog);
-    const timer = window.setTimeout(() => {
-      setVisibleCutIn((cur) => (cur?.id === latestLog.id ? null : cur));
-    }, 2200);
-    return () => window.clearTimeout(timer);
-  }, [latestLog, minimalHud]);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -877,112 +842,12 @@ export function BossViewportPixi({
     };
   }, []);
 
-  const primer = boss.primedElement ? PRIMER_META[boss.primedElement] : null;
 
   return (
     <div className={`boss-viewport ${boss.phase === 2 ? 'viewport-phase2' : ''}`}>
       <div ref={hostRef} className="boss-pixi-canvas" />
       {rendererFailed && <img className="boss-fallback-art" src={`./assets/${boss.id}.png`} alt={boss.name} />}
 
-      {/* Shield Slots Overlay (hidden in minimal full-bleed edge HUD) */}
-      {!minimalHud && (
-        <div className="shield-bar-overlay">
-          <ShieldPill
-            label="RED"
-            value={boss.shields.red}
-            max={boss.maxShields.red}
-            color="red"
-            isWeakness={boss.weaknessColor === 'red'}
-          />
-          <ShieldPill
-            label="GREEN"
-            value={boss.shields.green}
-            max={boss.maxShields.green}
-            color="green"
-            isWeakness={boss.weaknessColor === 'green'}
-          />
-          <ShieldPill
-            label={boss.id === 'kalos_prime' ? 'BLUE · 플라스크' : 'BLUE'}
-            value={boss.shields.blue}
-            max={boss.maxShields.blue}
-            color="blue"
-            isWeakness={boss.weaknessColor === 'blue'}
-          />
-        </div>
-      )}
-
-      {/* Auto-fading Skill Cut-In Toast */}
-      {!minimalHud && visibleCutIn && (
-        <div
-          key={`cutin-${visibleCutIn.id}`}
-          className={`skill-cutin-toast cutin-${visibleCutIn.resolvedColor}`}
-        >
-          <strong>{visibleCutIn.cardName}</strong>
-          <span>
-            {visibleCutIn.damageDealt > 0 ? `-${visibleCutIn.damageDealt} HP · ` : ''}
-            {visibleCutIn.note}
-          </span>
-        </div>
-      )}
-
-      {/* Boss Reactive Bark */}
-      {!minimalHud && boss.lastBark && (
-        <div key={`bark-${boss.lastBark}`} className="boss-bark-pill">
-          <span>“{boss.lastBark}”</span>
-        </div>
-      )}
-
-      {/* Boss Status, Temporal Stance & Elemental Primer Overlay */}
-      {!minimalHud && (
-        <div className="boss-state-badges">
-          {primer ? (
-            <span className={`primer-pill ${primer.cls}`}>
-              <strong>{primer.title}</strong>
-              <small>{primer.comboHint}</small>
-            </span>
-          ) : (
-            <span className="primer-pill primer-idle">
-              <strong>원소 공명</strong>
-              <small>속성 2종 교차 시 반응</small>
-            </span>
-          )}
-          {boss.temporalStance && (
-            <span
-              className={`status-chip ${
-                boss.temporalStance === 'accelerate'
-                  ? 'chip-stance-accel'
-                  : 'chip-stance-rewind'
-              }`}
-            >
-              {boss.temporalStance === 'accelerate'
-                ? '가속 태세 +1 반격'
-                : '역행 태세 · 보호막 잔존 시 +2 회복'}
-            </span>
-          )}
-          {boss.staggered && (
-            <span className="status-chip chip-stagger">STAGGERED · 그로기</span>
-          )}
-          {boss.phase === 2 && (
-            <span className="status-chip chip-phase2">PHASE 2 · 각성</span>
-          )}
-          {boss.invulnerable && (
-            <span className="status-chip chip-void">무적 결계</span>
-          )}
-          {boss.isUnstable && (
-            <span className="status-chip chip-unstable">불안정 ×1.5</span>
-          )}
-          {boss.isOverheated && (
-            <span className="status-chip chip-overheat">과열 +2</span>
-          )}
-          {boss.id === 'kalos_prime' && boss.voidGauge > 0 && (
-            <span className="status-chip chip-void">
-              공허 {boss.voidGauge}/3
-            </span>
-          )}
-        </div>
-      )}
-
-      {/* 4-Dice Auto Roll Result Overlay */}
       {lastDiceRoll && (
         <div key={`dice-${lastDiceRoll.id}`} className="dice-tray-overlay">
           <span className="dice-tray-title">주사위 +{lastDiceRoll.totalBonus}</span>
@@ -998,40 +863,6 @@ export function BossViewportPixi({
           </div>
         </div>
       )}
-    </div>
-  );
-}
-
-function ShieldPill({
-  label,
-  value,
-  max,
-  color,
-  isWeakness = false,
-}: {
-  label: string;
-  value: number;
-  max: number;
-  color: BaseColor;
-  isWeakness?: boolean;
-}) {
-  const pct = max > 0 ? Math.min(100, (value / max) * 100) : 0;
-  return (
-    <div
-      className={`shield-pill shield-${color} ${value === 0 ? 'shield-broken' : ''} ${
-        isWeakness ? 'shield-weakness' : ''
-      }`}
-    >
-      <div className="shield-pill-top">
-        <span>
-          {label}
-          {isWeakness && <em className="shield-weak-tag">약점 +2</em>}
-        </span>
-        <strong>{value === 0 ? '파괴!' : `${value}/${max}`}</strong>
-      </div>
-      <div className="shield-progress-track">
-        <div className="shield-progress-fill" style={{ width: `${pct}%` }} />
-      </div>
     </div>
   );
 }

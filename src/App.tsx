@@ -509,19 +509,15 @@ export function App() {
           } as CSSProperties
         }
       >
-        {/* FULL-BLEED PIXI ARENA & TOWERING BOSS */}
         <div className="fantasy-canvas-layer">
           <BossViewportPixi
             boss={game.boss}
             effectQueue={game.effectQueue}
             lastDiceRoll={game.phase === 'coop_turn' && game.logs[0]?.round === game.round && game.lastDiceRoll?.id === game.logs[0]?.id ? game.lastDiceRoll : null}
-            latestLog={game.logs[0] ?? null}
-            minimalHud
           />
           <div className="arena-vignette-overlay" />
         </div>
 
-        {/* TOP-LEFT: SKULL BOSS HP TOKEN */}
         <button
           type="button"
           className="edge-top-left skull-hp-badge"
@@ -554,7 +550,6 @@ export function App() {
           </div>
         </button>
 
-        {/* TOP-RIGHT: ORNATE GEAR SETTINGS BUTTON & UNDO */}
         <div className="edge-top-right">
           {undoStack.length > 0 && game.phase === 'coop_turn' && (
             <button
@@ -578,11 +573,9 @@ export function App() {
           </button>
         </div>
 
-        {/* EDGE-DOCKED SEEKER PORTRAIT MEDALLIONS */}
         {renderEdgeMedallion(game.players[0], 'left')}
         {renderEdgeMedallion(game.players[1], 'right')}
 
-        {/* SYNERGY ULTIMATE FLOATING ORB (RIGHT EDGE BELOW P2) */}
         <button
           type="button"
           className={`edge-synergy-orb ${synergyReady ? 'is-ready' : ''}`}
@@ -598,7 +591,6 @@ export function App() {
           <span>{synergyReady ? '공명!' : `${game.synergyGauge}%`}</span>
         </button>
 
-        {/* CENTER FLOATING FANTASY PROMPT & BARK */}
         <div className="center-hero-callout">
           {game.boss.lastBark && (
             <div key={game.boss.lastBark} className="floating-boss-bark">
@@ -726,7 +718,6 @@ export function App() {
           </div>
         </div>
 
-        {/* BOTTOM-CENTER: 3 ORNATE VERTICAL SHIELD PILLARS */}
         <div className="shield-pillars-row">
           {(['red', 'green', 'blue'] as BaseColor[]).map((col) => {
             const val = game.boss.shields[col];
@@ -752,7 +743,6 @@ export function App() {
           })}
         </div>
 
-        {/* BOTTOM-LEFT: HOURGLASS ROUND BADGE */}
         <button
           type="button"
           className="edge-bottom-left hourglass-badge"
@@ -766,7 +756,6 @@ export function App() {
           </span>
         </button>
 
-        {/* BOTTOM-RIGHT: RUBY CRYSTAL HEART TEAM HP */}
         <button
           type="button"
           className="edge-bottom-right crystal-heart-badge"
@@ -783,7 +772,6 @@ export function App() {
         </button>
       </div>
 
-      {/* MENU SHEET */}
       {menuOpen && (
         <RaidDialog label="메뉴" className="sheet-backdrop" onClose={() => setMenuOpen(false)}>
           <div className="sheet-panel menu-sheet" onClick={(e) => e.stopPropagation()}>
@@ -919,7 +907,6 @@ export function App() {
         </RaidDialog>
       )}
 
-      {/* CARD SCAN SHEET */}
       {scanSheetOpen && game.phase === 'coop_turn' && (
         <RaidDialog label="카드 스캔" className="sheet-backdrop" onClose={() => setScanSheetOpen(false)}>
           <div
@@ -982,7 +969,6 @@ export function App() {
         </RaidDialog>
       )}
 
-      {/* TACTICAL INFO SHEET */}
       {infoOpen && (
         <RaidDialog label="전술 정보" className="sheet-backdrop" onClose={() => setInfoOpen(false)}>
           <div className="sheet-panel" onClick={(e) => e.stopPropagation()}>
@@ -1266,7 +1252,6 @@ export function App() {
         </RaidDialog>
       )}
 
-      {/* DUAL / COLORLESS ATTRIBUTE PICKER MODAL */}
       {game.pendingColorChoice && (
         <RaidDialog label="속성 선택" className="modal-backdrop" onClose={() => setGame(clearPendingColorChoice)} dismissOnBackdrop={false}>
           <div className="choice-modal">
@@ -1299,7 +1284,6 @@ export function App() {
         </RaidDialog>
       )}
 
-      {/* BOSS GIMMICK HELP MODAL */}
       {helpOpen && (
         <RaidDialog label="보스 기믹" className="modal-backdrop" onClose={() => setHelpOpen(false)}>
           <div className="choice-modal help-modal" onClick={(e) => e.stopPropagation()}>
@@ -1341,7 +1325,6 @@ export function App() {
         </RaidDialog>
       )}
 
-      {/* VICTORY / DEFEAT OVERLAY */}
       {(game.phase === 'victory' || game.phase === 'defeat') && raidGrade && (
         <RaidDialog label="레이드 결과" className="modal-backdrop">
           <div className={`result-modal result-${game.phase}`}>
@@ -1443,7 +1426,6 @@ export function App() {
         </RaidDialog>
       )}
 
-      {/* BOSS / SEEKER SETUP MODAL */}
       {setupOpen && (
         <RaidDialog label="보스 및 덱 편성" className="modal-backdrop" onClose={() => setSetupOpen(false)}>
           <div className="setup-modal" onClick={(e) => e.stopPropagation()}>
@@ -1636,7 +1618,6 @@ export function App() {
         </RaidDialog>
       )}
 
-      {/* QR TEST & SIMULATOR DRAWER */}
       <QrTestDrawer
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
@@ -1649,7 +1630,6 @@ export function App() {
         onClearGrimoire={handleClearGrimoire}
       />
 
-      {/* AI AGENT SETTINGS MODAL */}
       <AiSettingsModal
         open={aiSettingsOpen}
         config={aiConfig}

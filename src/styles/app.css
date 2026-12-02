@@ -30,27 +30,6 @@ body,
   overflow: hidden;
 }
 
-.raid-shell {
-  display: grid;
-  grid-template-rows: 54px 1fr 72px;
-  gap: 8px;
-  width: 100%;
-  height: 100%;
-  padding: 8px 12px;
-}
-
-/* TOP BAR */
-.top-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  background: rgba(16, 22, 36, 0.9);
-  border: 1px solid var(--border-subtle);
-  border-radius: 10px;
-  padding: 6px 12px;
-}
-
 .brand-badge {
   display: flex;
   flex-direction: column;
@@ -195,14 +174,6 @@ body,
   gap: 6px;
 }
 
-/* CLEAN 2-ZONE ARENA */
-.arena-grid {
-  display: grid;
-  grid-template-columns: 1fr 270px;
-  gap: 8px;
-  min-height: 0;
-}
-
 .center-stage {
   position: relative;
   display: grid;
@@ -230,77 +201,6 @@ body,
   height: 100%;
 }
 
-.shield-bar-overlay {
-  position: absolute;
-  top: 10px;
-  left: 14px;
-  right: 14px;
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 10px;
-  pointer-events: none;
-}
-
-.shield-pill {
-  background: rgba(10, 14, 24, 0.78);
-  backdrop-filter: blur(4px);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 8px;
-  padding: 5px 10px;
-  font-size: 11px;
-}
-
-.shield-pill-top {
-  display: flex;
-  justify-content: space-between;
-  margin-bottom: 4px;
-}
-
-.shield-progress-track {
-  height: 6px;
-  background: rgba(255, 255, 255, 0.1);
-  border-radius: 999px;
-  overflow: hidden;
-}
-
-.shield-progress-fill {
-  height: 100%;
-  transition: width 0.25s ease;
-}
-
-.shield-red .shield-progress-fill {
-  background: var(--red);
-}
-.shield-green .shield-progress-fill {
-  background: var(--green);
-}
-.shield-blue .shield-progress-fill {
-  background: var(--blue);
-}
-
-.shield-broken {
-  opacity: 0.48;
-  border-style: dashed;
-}
-
-.boss-state-badges {
-  position: absolute;
-  bottom: 10px;
-  left: 14px;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  pointer-events: none;
-}
-
-.status-chip {
-  font-size: 11px;
-  font-weight: 700;
-  padding: 3px 9px;
-  border-radius: 999px;
-  background: rgba(15, 23, 42, 0.88);
-}
-
 .chip-void {
   border: 1px solid var(--void);
   color: #e9d5ff;
@@ -317,49 +217,6 @@ body,
   border: 1px solid rgba(248, 113, 113, 0.75);
   background: rgba(127, 29, 29, 0.85);
   color: #fecaca;
-}
-
-.primer-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 11px;
-  padding: 3px 10px;
-  border-radius: 999px;
-  background: rgba(10, 14, 24, 0.88);
-  border: 1px solid var(--border-subtle);
-  backdrop-filter: blur(4px);
-}
-
-.primer-pill strong {
-  font-weight: 800;
-}
-
-.primer-pill small {
-  font-size: 10px;
-  opacity: 0.85;
-}
-
-.primer-red {
-  border-color: rgba(255, 77, 79, 0.7);
-  color: #fecaca;
-  box-shadow: 0 0 10px rgba(255, 77, 79, 0.25);
-}
-
-.primer-green {
-  border-color: rgba(54, 211, 153, 0.7);
-  color: #a7f3d0;
-  box-shadow: 0 0 10px rgba(54, 211, 153, 0.25);
-}
-
-.primer-blue {
-  border-color: rgba(56, 189, 248, 0.7);
-  color: #bae6fd;
-  box-shadow: 0 0 10px rgba(56, 189, 248, 0.25);
-}
-
-.primer-idle {
-  color: var(--text-muted);
 }
 
 .dice-tray-overlay {
@@ -816,14 +673,6 @@ body,
   color: #fde68a;
   font-size: 12px;
   flex-shrink: 0;
-}
-
-/* BOTTOM TACTILE BAR */
-.bottom-bar {
-  display: grid;
-  grid-template-columns: 185px 1fr 165px 180px;
-  gap: 8px;
-  align-items: stretch;
 }
 
 .synergy-box {
@@ -1521,7 +1370,7 @@ button:disabled {
   border: 1px solid rgba(255, 77, 79, 0.35);
 }
 
-/* MILESTONE 2: CHRONOS STANCE, BARK, SKILL CUT-IN, AUTO VISION & RELICS */
+/* CHRONOS STANCE, BARK, SKILL CUT-IN, AUTO VISION & RELICS */
 .chip-stance-accel {
   border: 1px solid rgba(251, 191, 36, 0.7);
   background: rgba(120, 53, 15, 0.85);
@@ -1532,72 +1381,6 @@ button:disabled {
   border: 1px solid rgba(56, 189, 248, 0.7);
   background: rgba(12, 74, 110, 0.85);
   color: #bae6fd;
-}
-
-.skill-cutin-toast {
-  position: absolute;
-  top: 58px;
-  left: 50%;
-  transform: translateX(-50%);
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 5px 14px;
-  border-radius: 999px;
-  background: rgba(9, 13, 22, 0.86);
-  backdrop-filter: blur(6px);
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  font-size: 12px;
-  pointer-events: none;
-  white-space: nowrap;
-  max-width: 90%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  animation: cutInFade 2.2s ease forwards;
-  z-index: 3;
-}
-
-.skill-cutin-toast strong {
-  color: #fef08a;
-}
-
-.skill-cutin-toast span {
-  color: #e2e8f0;
-  font-size: 11px;
-}
-
-.cutin-red {
-  border-color: rgba(255, 77, 79, 0.75);
-}
-.cutin-green {
-  border-color: rgba(54, 211, 153, 0.75);
-}
-.cutin-blue {
-  border-color: rgba(56, 189, 248, 0.75);
-}
-.cutin-lantern {
-  border-color: rgba(251, 191, 36, 0.85);
-  box-shadow: 0 0 16px rgba(251, 191, 36, 0.35);
-}
-
-.boss-bark-pill {
-  position: absolute;
-  bottom: 44px;
-  left: 50%;
-  transform: translateX(-50%);
-  background: rgba(15, 23, 42, 0.86);
-  border: 1px solid rgba(251, 191, 36, 0.42);
-  color: #fef3c7;
-  font-size: 11px;
-  font-weight: 600;
-  padding: 4px 12px;
-  border-radius: 999px;
-  pointer-events: none;
-  white-space: nowrap;
-  max-width: 86%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  animation: popIn 0.25s ease;
 }
 
 .reticle-auto-pill {
@@ -1692,7 +1475,7 @@ button:disabled {
   color: var(--text-muted);
 }
 
-/* MILESTONE 3: STAGGER, DEMO AI, RESULT RANK & CODEX */
+/* STAGGER, DEMO AI, RESULT RANK & CODEX */
 .chip-stagger {
   border: 1px solid rgba(251, 191, 36, 0.85);
   background: linear-gradient(135deg, rgba(251, 191, 36, 0.28), rgba(234, 88, 12, 0.35));
@@ -1846,7 +1629,7 @@ button:disabled {
   padding: 1px 7px;
 }
 
-/* MILESTONE 4: DIFFICULTY TIERS & SAMPLE VISION CARDS */
+/* DIFFICULTY TIERS & SAMPLE VISION CARDS */
 .difficulty-pill {
   padding: 4px 9px;
   border-radius: 999px;
@@ -2004,7 +1787,7 @@ button:disabled {
   font-weight: 700;
 }
 
-/* MILESTONE 5: FIELD ECHO, GRIMOIRE & QUICK START TIP */
+/* FIELD ECHO, GRIMOIRE & QUICK START TIP */
 .quick-start-tip {
   position: absolute;
   top: 58px;
@@ -2098,7 +1881,7 @@ button:disabled {
   line-height: 1.5;
 }
 
-/* MILESTONE 6: GAUNTLET, PHASE 2 MARKER, TACTICAL HINT & CHEAT SHEET */
+/* GAUNTLET, PHASE 2 MARKER, TACTICAL HINT & CHEAT SHEET */
 .phase2-threshold-marker {
   position: absolute;
   top: 0;
@@ -2235,28 +2018,11 @@ button:disabled {
   padding: 6px 9px;
 }
 
-/* MILESTONE 7: UNDO ACTIONS & ROUND WEAKNESS SHIELD */
+/* UNDO ACTIONS & ROUND WEAKNESS SHIELD */
 .hud-head-actions {
   display: flex;
   align-items: center;
   gap: 5px;
-}
-
-.shield-weakness {
-  border-color: rgba(251, 191, 36, 0.85);
-  box-shadow: 0 0 12px rgba(251, 191, 36, 0.35);
-}
-
-.shield-weak-tag {
-  font-style: normal;
-  font-size: 9px;
-  font-weight: 800;
-  margin-left: 5px;
-  padding: 1px 5px;
-  border-radius: 999px;
-  background: rgba(251, 191, 36, 0.25);
-  color: #fde68a;
-  border: 1px solid rgba(251, 191, 36, 0.65);
 }
 
 @keyframes cutInFade {
@@ -2294,30 +2060,12 @@ button:disabled {
     height: auto;
     min-height: 100%;
   }
-  .raid-shell {
-    grid-template-rows: auto auto auto;
-    height: auto;
-  }
-  .top-bar {
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-  .arena-grid {
-    grid-template-columns: 1fr;
-  }
-  .bottom-bar {
-    grid-template-columns: 1fr;
-  }
   .difficulty-picker-grid,
   .relic-picker-grid {
     grid-template-columns: 1fr;
   }
 }
 
-/* ============================================================
-   SIMPLE MOBILE-FIRST REDESIGN (v2)
-   App-like single column: HUD -> boss stage -> 2 big actions
-   ============================================================ */
 
 html,
 body,
@@ -2335,17 +2083,6 @@ body {
   width: 100%;
   max-width: 560px;
   height: 100dvh;
-  margin: 0 auto;
-}
-
-.raid-shell.game-shell {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  height: 100%;
-  padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
-  width: 100%;
-  max-width: 560px;
   margin: 0 auto;
 }
 
@@ -2479,19 +2216,6 @@ body {
 .intent-mini strong {
   font-size: 14px;
   color: #fecaca;
-}
-
-.stage-wrap {
-  position: relative;
-  flex: 1;
-  min-height: 160px;
-  display: flex;
-}
-
-.stage-wrap .boss-viewport {
-  flex: 1;
-  min-height: 0;
-  border-radius: 18px;
 }
 
 .scan-toast {
