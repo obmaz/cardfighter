@@ -509,14 +509,9 @@ export function triggerSynergyUltimate(
 }
 
 export function resolveCardOwnerSlot(state: GameState, card: CardDef): 0 | 1 {
-  if (card.seeker === 'shared') {
-    if (state.players[0].lanternCharged) return 0;
-    if (state.players[1].lanternCharged) return 1;
-    return state.activeChain.ownerSlot;
-  }
-  const matchIdx = state.players.findIndex((p) => p.seekerId === card.seeker);
-  if (matchIdx === 0 || matchIdx === 1) return matchIdx;
-  return state.activeChain.ownerSlot;
+  const active = state.activeChain.ownerSlot;
+  if (card.seeker === 'shared' || state.players[active].seekerId === card.seeker) return active;
+  return active === 0 ? 1 : 0;
 }
 
 export function clearPendingColorChoice(state: GameState): GameState {
@@ -561,6 +556,9 @@ export function scanCard(
       state: prevState,
       error: `등록되지 않은 카드 QR 코드입니다: ${qrCode}`,
     };
+  }
+  if (card.seeker !== 'shared' && !prevState.players.some((p) => p.seekerId === card.seeker)) {
+    return { state: prevState, error: '현재 편성에 없는 탐구자의 카드입니다.' };
   }
   return resolveCardExecution(prevState, qrCode, card, chosenColor, rng);
 }
@@ -626,12 +624,18 @@ function resolveCardExecution(
     };
   }
 
-  let state: GameState = { ...prevState, pendingColorChoice: null };
+  const pending = prevState.pendingColorChoice;
+  if (pending && (pending.qrCode !== qrCode || !chosenColor || !pending.allowedColors.includes(chosenColor))) {
+    return { state: prevState, error: '먼저 카드의 속성을 선택하거나 취소하세요.' };
+  }
+  let state = pending ? clearPendingColorChoice(prevState) : prevState;
 
   // Handle Kinfire Lantern scan
   if (card.color === 'lantern') {
-    const chargedPlayerIdx = state.players.findIndex((p) => p.lanternCharged);
-    if (chargedPlayerIdx === -1) {
+    const chargedPlayerIdx = card.id === 'KD_LANTERN_01' ? 0
+      : card.id === 'KD_LANTERN_02' ? 1
+      : state.players.findIndex((p) => p.lanternCharged);
+    if (!state.players[chargedPlayerIdx]?.lanternCharged) {
       return {
         state: pushEvent(state, {
           kind: 'blocked',
@@ -705,57 +709,21 @@ function resolveCardExecution(
   const allowedColors = getAllowedColors(card.color);
   const currentChain = state.activeChain;
 
-  // Determine whether this scan continues the active chain as Boost or starts a new Main Card
-  let isBoost = false;
-  let resolvedColor: BaseColor | null = null;
-
-  if (currentChain.mainCard && currentChain.resolvedColor && currentChain.resolvedColor !== 'lantern') {
-    const chainColor = currentChain.resolvedColor;
-    const canMatchChain = allowedColors.includes(chainColor);
-    const hasBoostRoom = currentChain.boostCards.length < 2;
-
-    if (canMatchChain && hasBoostRoom) {
-      isBoost = true;
-      resolvedColor = chosenColor && allowedColors.includes(chosenColor) ? chosenColor : chainColor;
-      // If a dual/colorless card matches the active chain color, auto-boost unless user explicitly picks another
-      if (resolvedColor !== chainColor && hasBoostRoom) {
-        // User intentionally picked a different color -> commit previous chain and start new main!
-        isBoost = false;
-      }
-    } else {
-      // Auto-commit previous chain if full or mismatched color
-      state = commitCurrentChain(state);
-    }
-  }
-
-  if (!isBoost) {
-    if (allowedColors.length === 1) {
-      resolvedColor = allowedColors[0];
-    } else if (chosenColor && allowedColors.includes(chosenColor)) {
-      resolvedColor = chosenColor;
-    } else {
-      return {
-        state: {
-          ...state,
-          pendingColorChoice: {
-            qrCode,
-            card,
-            allowedColors,
-          },
-        },
-      };
-    }
-  }
+  const chainColor = currentChain.resolvedColor;
+  const canBoost = currentChain.mainCard && chainColor && chainColor !== 'lantern'
+    && currentChain.boostCards.length < 2 && allowedColors.includes(chainColor);
+  const resolvedColor = chosenColor && allowedColors.includes(chosenColor) ? chosenColor
+    : canBoost ? chainColor : allowedColors.length === 1 ? allowedColors[0] : null;
 
   if (!resolvedColor) {
-    return { state, error: '속성 결정에 실패했습니다.' };
+    return { state: { ...state, pendingColorChoice: { qrCode, card, allowedColors } } };
   }
 
-  const ownerSlot = isBoost
-    ? state.activeChain.ownerSlot === 0
-      ? 1
-      : 0
-    : resolveCardOwnerSlot(state, card);
+  const isBoost = Boolean(canBoost && resolvedColor === chainColor);
+  if (!isBoost) state = commitCurrentChain(state);
+  const partner = state.activeChain.ownerSlot === 0 ? 1 : 0;
+  const ownerSlot = isBoost && (card.seeker === 'shared' || state.players[partner].seekerId === card.seeker)
+    ? partner : resolveCardOwnerSlot(state, card);
 
   const dice = rollDice(card.diceCount, resolvedColor, state.nextEventId, rng);
   const baseValue = isBoost ? card.boostValue : card.power;
@@ -1360,7 +1328,7 @@ export function declareExhaustion(prevState: GameState, playerSlot: 0 | 1): Game
           ...state.players[0],
           exhaustionCount: state.players[0].exhaustionCount + 1,
           maxHandSize: nextMaxHand,
-          cardsInHandEstimate: 7,
+          cardsInHandEstimate: nextMaxHand,
         }
       : state.players[0],
     playerSlot === 1
@@ -1368,7 +1336,7 @@ export function declareExhaustion(prevState: GameState, playerSlot: 0 | 1): Game
           ...state.players[1],
           exhaustionCount: state.players[1].exhaustionCount + 1,
           maxHandSize: nextMaxHand,
-          cardsInHandEstimate: 7,
+          cardsInHandEstimate: nextMaxHand,
         }
       : state.players[1],
   ];
@@ -1377,7 +1345,7 @@ export function declareExhaustion(prevState: GameState, playerSlot: 0 | 1): Game
   // Kalos Prime exhaustion reaction: +1 Void Gauge -> at 3, -4 Team HP AoE
   let teamHp = state.teamHp;
   let voidGauge = state.boss.voidGauge;
-  let note = `손패 7장 보충 (최대 핸드 ${nextMaxHand})`;
+  let note = `손패 ${nextMaxHand}장 보충 (최대 핸드 ${nextMaxHand})`;
 
   if (state.boss.id === 'kalos_prime') {
     voidGauge += 1;
@@ -1423,7 +1391,7 @@ export function declareExhaustion(prevState: GameState, playerSlot: 0 | 1): Game
   state = pushEvent(state, {
     kind: 'exhaustion',
     color: 'void',
-    label: `${target.name} 탈진! 손패 7장 보충`,
+    label: `${target.name} 탈진! 손패 ${nextMaxHand}장 보충`,
   });
 
   return state;

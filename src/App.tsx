@@ -433,7 +433,7 @@ export function App() {
         });
         return {
           game: res.state,
-          undoStack: pushUndoSnapshot(prev.undoStack, prev.game),
+          undoStack: pushUndoSnapshot(prev.undoStack, prev.game.pendingColorChoice ? clearPendingColorChoice(prev.game) : prev.game),
         };
       });
     },

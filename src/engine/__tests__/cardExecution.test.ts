@@ -1,0 +1,34 @@
+import { describe, expect, it } from 'vitest';
+import {
+  clearPendingColorChoice, createInitialGameState, declareExhaustion, scanCard,
+} from '../combatEngine';
+
+describe('card resolution', () => {
+  it('keeps the chain intact until the player confirms the new color', () => {
+    const main = scanCard(createInitialGameState(), 'KD_KHOR_R06').state;
+    const pending = scanCard(main, 'KD_ASHA_DGB1').state;
+    expect(clearPendingColorChoice(pending)).toEqual(main);
+    expect(scanCard(pending, 'KD_KHOR_R03').state).toBe(pending);
+    const next = scanCard(pending, 'KD_ASHA_DGB1', 'blue').state;
+    expect(next.players[0].actedThisRound).toBe(true);
+    expect(next.activeChain.ownerSlot).toBe(1);
+    const explicit = scanCard(main, 'KD_KHOR_DRG1', 'green').state;
+    expect(explicit.players[0].actedThisRound).toBe(true);
+  });
+
+  it('debits the owner of a physical card and refuses decks outside the party', () => {
+    const main = scanCard(createInitialGameState(), 'KD_KHOR_R06').state;
+    const next = scanCard(main, 'KD_KHOR_R02').state;
+    expect(next.players.map(p => p.cardsInHandEstimate)).toEqual([5, 7]);
+    expect(scanCard(next, 'KD_ROLAND_B01').error).toBeTruthy();
+    expect(declareExhaustion(next, 0).players[0].cardsInHandEstimate).toBe(6);
+  });
+
+  it('spends the charge of the player printed on a lantern', () => {
+    const state = createInitialGameState();
+    state.players.forEach(p => { p.lanternCharged = true; });
+    const next = scanCard(state, 'KD_LANTERN_02').state;
+    expect(next.players.map(p => p.lanternCharged)).toEqual([true, false]);
+    expect(scanCard(next, 'KD_LANTERN_02').error).toBeTruthy();
+  });
+});
