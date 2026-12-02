@@ -317,13 +317,23 @@ export function App() {
     setMuted(next);
   };
 
+  const openSetup = () => {
+    setBossId(game.boss.id);
+    setP1Seeker(game.players[0].seekerId);
+    setP2Seeker(game.players[1].seekerId);
+    setRelicId(game.relicId);
+    setDifficulty(game.difficulty);
+    setGauntletMode(game.gauntletMode);
+    setSetupOpen(true);
+  };
+
   const handleRestart = (
-    nextBoss: BossId = bossId,
-    nextP1: SeekerId = p1Seeker,
-    nextP2: SeekerId = p2Seeker,
-    nextRelic: RelicId = relicId,
-    nextDifficulty: DifficultyTier = difficulty,
-    nextGauntlet: boolean = gauntletMode,
+    nextBoss: BossId = game.boss.id,
+    nextP1: SeekerId = game.players[0].seekerId,
+    nextP2: SeekerId = game.players[1].seekerId,
+    nextRelic: RelicId = game.relicId,
+    nextDifficulty: DifficultyTier = game.difficulty,
+    nextGauntlet: boolean = game.gauntletMode,
   ) => {
     victoryRecordedRef.current = false;
     setBossId(nextBoss);
@@ -346,6 +356,9 @@ export function App() {
         : '레이드 시작! 카드를 스캔하세요.',
     });
     setSetupOpen(false);
+    setInfoOpen(false);
+    setDrawerOpen(false);
+    setScanSheetOpen(false);
   };
 
   const handleAdvanceGauntlet = () => {
@@ -825,7 +838,7 @@ export function App() {
                 className="menu-item"
                 onClick={() => {
                   setMenuOpen(false);
-                  setSetupOpen(true);
+                  openSetup();
                 }}
               >
                 <RotateCcw size={18} className="menu-icon" />
@@ -999,7 +1012,7 @@ export function App() {
                   className="quick-action"
                   onClick={() => {
                     setInfoOpen(false);
-                    setSetupOpen(true);
+                    openSetup();
                   }}
                 >
                   <RotateCcw size={15} />
@@ -1417,7 +1430,7 @@ export function App() {
               <button
                 type="button"
                 className="btn-ghost"
-                onClick={() => setSetupOpen(true)}
+                onClick={() => openSetup()}
               >
                 보스 변경
               </button>
