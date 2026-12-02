@@ -32,3 +32,22 @@ describe('card resolution', () => {
     expect(scanCard(next, 'KD_LANTERN_02').error).toBeTruthy();
   });
 });
+
+it('counts all shields broken by Melt and charges the Kalos lantern', () => {
+  const state = createInitialGameState('kalos_prime', 'khor', 'asha', 'aegis_core');
+  state.boss.primedElement = 'blue';
+  state.boss.shields = { red: 2, green: 1, blue: 1 };
+  const next = scanCard(state, 'KD_KHOR_R03').state;
+  expect(next.stats.shieldsBroken).toBe(3);
+  expect(next.stats.totalDamageDealt).toBe(4);
+  expect(next.teamProtection).toBe(6);
+  expect(next.players[0].lanternCharged).toBe(true);
+  expect(next.boss.staggered).toBe(true);
+});
+
+it('records only remaining health on a lethal hit', () => {
+  const state = createInitialGameState();
+  state.boss.hp = 1;
+  state.boss.shields.red = 0;
+  expect(scanCard(state, 'KD_KHOR_R03').state.stats.maxSingleHit).toBe(1);
+});

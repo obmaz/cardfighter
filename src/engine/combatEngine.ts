@@ -459,7 +459,7 @@ export function triggerSynergyUltimate(
   const multiplier =
     (prevState.boss.isUnstable ? 1.5 : 1) *
     (prevState.boss.staggered ? 1.25 : 1);
-  const damage = Math.ceil(10 * multiplier);
+  const damage = Math.min(prevState.boss.hp, Math.ceil(10 * multiplier));
   const newBossHp = Math.max(0, prevState.boss.hp - damage);
   const brokeInvuln = prevState.boss.invulnerable;
 
@@ -651,7 +651,7 @@ function resolveCardExecution(
     const totalPower = card.power + (dice?.totalBonus ?? 0);
     const multiplier =
       (state.boss.isUnstable ? 1.5 : 1) * (state.boss.staggered ? 1.25 : 1);
-    const damage = Math.ceil(totalPower * multiplier);
+    const damage = Math.min(state.boss.hp, Math.ceil(totalPower * multiplier));
 
     const players: [PlayerState, PlayerState] = [
       casterIdx === 0 ? { ...state.players[0], lanternCharged: false } : state.players[0],
@@ -839,19 +839,8 @@ function resolveCardExecution(
 
   // Apply damage to matching color Shield first, overflow to Boss HP
   const currentShield = state.boss.shields[resolvedColor];
-  let shieldDamage = 0;
-  let overflowPower = rawAttack;
-  let newShieldValue = currentShield;
-  let shieldBrokenNow = false;
-
-  if (currentShield > 0) {
-    shieldDamage = Math.min(currentShield, rawAttack);
-    newShieldValue = currentShield - shieldDamage;
-    overflowPower = rawAttack - shieldDamage;
-    if (newShieldValue === 0) {
-      shieldBrokenNow = true;
-    }
-  }
+  const directShieldDamage = Math.min(currentShield, rawAttack);
+  const overflowPower = rawAttack - directShieldDamage;
 
   let hpDamage = 0;
   let blockedByInvuln = false;
@@ -861,13 +850,13 @@ function resolveCardExecution(
     } else {
       const mult =
         (state.boss.isUnstable ? 1.5 : 1) * (state.boss.staggered ? 1.25 : 1);
-      hpDamage = Math.ceil(overflowPower * mult);
+      hpDamage = Math.min(state.boss.hp, Math.ceil(overflowPower * mult));
     }
   }
 
   let nextShields = {
     ...state.boss.shields,
-    [resolvedColor]: newShieldValue,
+    [resolvedColor]: currentShield - directShieldDamage,
   };
   if (reaction && reaction.shieldShred > 0) {
     nextShields = {
@@ -877,11 +866,16 @@ function resolveCardExecution(
     };
   }
 
+  const shieldColors: BaseColor[] = ['red', 'green', 'blue'];
+  const brokenColors = shieldColors.filter(c => state.boss.shields[c] > 0 && nextShields[c] === 0);
+  const shieldDamage = shieldColors.reduce((sum, c) => sum + state.boss.shields[c] - nextShields[c], 0);
+  const shieldBrokenNow = brokenColors.length > 0;
+
   // Lantern charging triggers
   let lanternChargedMsg = '';
   const finalPlayers: [PlayerState, PlayerState] = [{ ...updatedPlayers[0] }, { ...updatedPlayers[1] }];
 
-  if (state.boss.id === 'kalos_prime' && resolvedColor === 'blue' && shieldBrokenNow) {
+  if (state.boss.id === 'kalos_prime' && brokenColors.includes('blue')) {
     finalPlayers[ownerSlot].lanternCharged = true;
     lanternChargedMsg = ' · 실험 플라스크 파쇄 → 랜턴 충전!';
   } else if (
@@ -956,12 +950,12 @@ function resolveCardExecution(
     (isBoost || shieldBrokenNow);
 
   const aegisBreakBonus =
-    shieldBrokenNow && state.relicId === 'aegis_core' ? 1 : 0;
+    state.relicId === 'aegis_core' ? brokenColors.length : 0;
 
   const synergyGain =
     (isBoost ? 20 : 15) +
     (reaction ? 25 : 0) +
-    (shieldBrokenNow ? 15 : 0) +
+    brokenColors.length * 15 +
     (reaction && state.relicId === 'prism_lens' ? 5 : 0) +
     (chronoDialTriggered ? 10 : 0) +
     (isRewindBonusActive ? 15 : 0) +
@@ -984,7 +978,7 @@ function resolveCardExecution(
   const justStaggered =
     !state.boss.staggered &&
     (nextRoundReactions >= 2 ||
-      (allShieldsZero && (shieldBrokenNow || reaction?.kind === 'melt')));
+      (allShieldsZero && shieldBrokenNow));
   const nextStaggered = state.boss.staggered || justStaggered;
   const nextStaggerCount = state.boss.staggerCount + (justStaggered ? 1 : 0);
 
@@ -1015,8 +1009,8 @@ function resolveCardExecution(
   if (chronosStanceFlip) logNoteParts.push('크로노스 가속 차단(+4 피해·역행 전환!)');
   if (isRewindBonusActive) logNoteParts.push('역행 공명(+15 게이지)');
   if (card.protection > 0) logNoteParts.push(`보호 +${card.protection}`);
-  if (aegisBreakBonus > 0) logNoteParts.push('아이기스 심장(방어 +1)');
-  if (shieldBrokenNow) logNoteParts.push(`${COLOR_LABEL[resolvedColor]} 보호막 파쇄!`);
+  if (aegisBreakBonus > 0) logNoteParts.push(`아이기스 심장(방어 +${aegisBreakBonus})`);
+  for (const color of brokenColors) logNoteParts.push(`${COLOR_LABEL[color]} 보호막 파쇄!`);
   if (justStaggered) logNoteParts.push('보스 그로기! (반격 무효·피해 +25%)');
   if (blockedByInvuln) logNoteParts.push('본체 무적에 막힘 (랜턴 필요)');
   for (const ch of clearedChallenges) {
@@ -1044,7 +1038,7 @@ function resolveCardExecution(
       totalDamageDealt: state.stats.totalDamageDealt + totalEffectiveDamage,
       maxSingleHit: Math.max(state.stats.maxSingleHit, totalEffectiveDamage),
       reactionsTriggered: state.stats.reactionsTriggered + (reaction ? 1 : 0),
-      shieldsBroken: state.stats.shieldsBroken + (shieldBrokenNow ? 1 : 0),
+      shieldsBroken: state.stats.shieldsBroken + brokenColors.length,
     },
     players: finalPlayers,
     activeChain: nextChain,
@@ -1112,11 +1106,11 @@ function resolveCardExecution(
     });
   }
 
-  if (shieldBrokenNow) {
+  for (const color of brokenColors) {
     state = pushEvent(state, {
       kind: 'shield_break',
-      color: resolvedColor,
-      label: `${COLOR_LABEL[resolvedColor]} 보호막 파괴!`,
+      color,
+      label: `${COLOR_LABEL[color]} 보호막 파괴!`,
     });
   }
   for (const ch of clearedChallenges) {
