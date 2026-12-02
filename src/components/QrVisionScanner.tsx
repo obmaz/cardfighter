@@ -13,7 +13,7 @@ import { sfx } from '../audio/sfx';
 
 interface QrVisionScannerProps {
   onScan: (qrCode: string) => void;
-  onCaptureForAi: (imageDataUrl: string) => void;
+  onCaptureForAi: (imageDataUrl: string, handsFree?: boolean) => void;
   onOpenTestDeck: () => void;
   onRequireAiConfig?: () => void;
   aiConfigured?: boolean;
@@ -67,6 +67,15 @@ export function QrVisionScanner({
   >('idle');
 
   const lastScannedRef = useRef<{ code: string; at: number }>({ code: '', at: 0 });
+  const uploadRef = useRef<FileReader | null>(null);
+  const [uploadError, setUploadError] = useState('');
+  const pulseTimer = useRef<number | undefined>(undefined);
+  const pulse = useCallback(() => {
+    window.clearTimeout(pulseTimer.current);
+    setScanPulse(true);
+    pulseTimer.current = window.setTimeout(() => setScanPulse(false), 450);
+    sfx.playScanBeep();
+  }, []);
   const motionArmedRef = useRef(false);
   const stableTimerRef = useRef<number | null>(null);
   const cooldownTimerRef = useRef<number | null>(null);
@@ -88,15 +97,13 @@ export function QrVisionScanner({
 
       lastScannedRef.current = { code, at: now };
       setLastDecodeMs(Math.max(1, Math.round(elapsedMs)));
-      setScanPulse(true);
-      sfx.playScanBeep();
+      pulse();
       onScanRef.current(code);
-      window.setTimeout(() => setScanPulse(false), 450);
     },
-    [disabled],
+    [disabled, pulse],
   );
 
-  const captureFrameForAi = useCallback(() => {
+  const captureFrameForAi = useCallback((handsFree = false) => {
     const video = videoRef.current;
     if (!video || video.readyState < 2 || video.videoWidth === 0) return;
     const canvas = document.createElement('canvas');
@@ -108,11 +115,9 @@ export function QrVisionScanner({
     if (!ctx) return;
     ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
     const dataUrl = canvas.toDataURL('image/jpeg', 0.86);
-    setScanPulse(true);
-    sfx.playScanBeep();
-    onCaptureForAi(dataUrl);
-    window.setTimeout(() => setScanPulse(false), 450);
-  }, [onCaptureForAi]);
+    pulse();
+    onCaptureForAi(dataUrl, handsFree);
+  }, [onCaptureForAi, pulse]);
 
   const captureFrameRef = useRef(captureFrameForAi);
   captureFrameRef.current = captureFrameForAi;
@@ -162,9 +167,13 @@ export function QrVisionScanner({
         }
 
         const video = videoRef.current;
-        if (!video) return;
+        if (!video) {
+          stream.getTracks().forEach(track => track.stop());
+          return;
+        }
         video.srcObject = stream;
         await video.play();
+        if (cancelled) return;
 
         const roiCanvas =
           roiCanvasRef.current ?? (roiCanvasRef.current = document.createElement('canvas'));
@@ -250,6 +259,7 @@ export function QrVisionScanner({
                   }
                 }
 
+                if (cancelled) return;
                 if (!decoded) {
                   const frame = roiCtx.getImageData(0, 0, targetSize, targetSize);
                   const qr = jsQR(frame.data, targetSize, targetSize, {
@@ -264,11 +274,14 @@ export function QrVisionScanner({
                   handleDetectedCode(decoded, performance.now() - t0);
                 }
               }
+            } catch {
+              // A transient unreadable frame can be retried on the next tick.
             } finally {
               isDecoding = false;
             }
           }
 
+          if (cancelled) return;
           rafId = window.requestAnimationFrame(() => {
             void tick();
           });
@@ -278,6 +291,8 @@ export function QrVisionScanner({
           void tick();
         });
       } catch (err) {
+        stream?.getTracks().forEach(track => track.stop());
+        if (cancelled) return;
         const msg =
           err instanceof Error
             ? err.message
@@ -336,13 +351,13 @@ export function QrVisionScanner({
           stableTimerRef.current = null;
           motionArmedRef.current = false;
           const now = performance.now();
-          if (now - lastAutoCaptureRef.current < 4500) {
+          if (lastAutoCaptureRef.current > 0 && now - lastAutoCaptureRef.current < 4500) {
             setAutoPhase('cooldown');
             return;
           }
           lastAutoCaptureRef.current = now;
           setAutoPhase('cooldown');
-          captureFrameRef.current();
+          captureFrameRef.current(true);
           if (cooldownTimerRef.current !== null) {
             window.clearTimeout(cooldownTimerRef.current);
           }
@@ -360,6 +375,8 @@ export function QrVisionScanner({
 
   useEffect(() => {
     return () => {
+      uploadRef.current?.abort();
+      window.clearTimeout(pulseTimer.current);
       if (stableTimerRef.current !== null) window.clearTimeout(stableTimerRef.current);
       if (cooldownTimerRef.current !== null) window.clearTimeout(cooldownTimerRef.current);
     };
@@ -379,7 +396,11 @@ export function QrVisionScanner({
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
+    uploadRef.current?.abort();
+    setUploadError('');
     const reader = new FileReader();
+    uploadRef.current = reader;
+    reader.onerror = () => setUploadError('사진을 열 수 없습니다. 다른 파일을 선택하세요.');
     reader.onload = () => {
       if (typeof reader.result === 'string') {
         sfx.playScanBeep();
@@ -495,7 +516,7 @@ export function QrVisionScanner({
             type="button"
             className="scan-primary-btn scan-ai-btn"
             disabled={disabled || aiBusy || !cameraActive || Boolean(cameraError)}
-            onClick={captureFrameForAi}
+            onClick={() => captureFrameForAi()}
             title="카메라에 비춘 카드를 AI가 직접 읽고 공격"
           >
             <Bot size={17} />
@@ -514,7 +535,11 @@ export function QrVisionScanner({
             <button
               type="button"
               className="scan-icon-btn"
-              onClick={() => setFacingMode((m) => (m === 'user' ? 'environment' : 'user'))}
+              onClick={() => {
+                setCameraError(null);
+                setCameraActive(true);
+                setFacingMode(m => m === 'user' ? 'environment' : 'user');
+              }}
               title="전/후면 카메라 전환"
               aria-label="카메라 전환"
             >
@@ -523,7 +548,7 @@ export function QrVisionScanner({
             <button
               type="button"
               className="scan-icon-btn"
-              onClick={() => setCameraActive((v) => !v)}
+              onClick={() => { setCameraError(null); setCameraActive((v) => !v); }}
               title={cameraActive ? '카메라 끄기' : '카메라 켜기'}
               aria-label="카메라 켜기/끄기"
             >
@@ -543,6 +568,7 @@ export function QrVisionScanner({
 
         {/* Compact floating status top */}
         <div className="scanner-overlay-status">
+          {uploadError && <span role="alert">{uploadError}</span>}
           <span className={lastScanStatus?.isError ? 'status-err' : 'status-ok'}>
             {lastScanStatus?.text ??
               (autoVision

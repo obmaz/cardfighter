@@ -186,6 +186,7 @@ export function App() {
     if (game.phase === 'victory' && !victoryRecordedRef.current) {
       victoryRecordedRef.current = true;
       setCodex(recordVictoryToCodex(game));
+      setScanSheetOpen(false);
     }
   }, [game]);
 
@@ -917,7 +918,7 @@ export function App() {
       )}
 
       {/* CARD SCAN SHEET */}
-      {scanSheetOpen && (
+      {scanSheetOpen && game.phase === 'coop_turn' && (
         <RaidDialog label="카드 스캔" className="sheet-backdrop" onClose={() => setScanSheetOpen(false)}>
           <div
             className="sheet-panel sheet-panel-tall"
@@ -940,8 +941,8 @@ export function App() {
                   handleScanCode(code);
                   setScanSheetOpen(false);
                 }}
-                onCaptureForAi={(img) => {
-                  setScanSheetOpen(false);
+                onCaptureForAi={(img, handsFree) => {
+                  if (!handsFree) setScanSheetOpen(false);
                   void handleCaptureForAi(img);
                 }}
                 onOpenTestDeck={() => {
