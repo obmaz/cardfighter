@@ -28,6 +28,8 @@ body,
 }
 
 .fantasy-stage-shell {
+  --pillar-plate-url: url('/assets/ui/pillar_plate.png');
+  --bronze-frame-url: url('/assets/ui/bronze_frame.png');
   position: relative;
   width: 100%;
   max-width: 520px;
