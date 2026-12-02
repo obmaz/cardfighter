@@ -1,3 +1,4 @@
+import { RaidDialog } from './RaidDialog';
 import { useEffect, useState } from 'react';
 import { Bot, CheckCircle2, Cpu, KeyRound, Sparkles, X } from 'lucide-react';
 import {
@@ -57,7 +58,7 @@ export function AiSettingsModal({
   };
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
+    <RaidDialog label="AI 비전 에이전트 연결" className="modal-backdrop" onClose={onClose}>
       <div className="setup-modal ai-modal" onClick={(e) => e.stopPropagation()}>
         <div className="drawer-header">
           <div className="ai-modal-title">
@@ -69,7 +70,7 @@ export function AiSettingsModal({
               </p>
             </div>
           </div>
-          <button type="button" className="icon-btn" onClick={onClose}>
+          <button type="button" className="icon-btn" aria-label="닫기" onClick={onClose}>
             <X size={18} />
           </button>
         </div>
@@ -118,8 +119,8 @@ export function AiSettingsModal({
         {draft.mode === 'local' && (
           <div className="ai-form-fields">
             <div className="setup-group">
-              <label>로컬 비전 엔드포인트 (OpenAI 호환 또는 Ollama /api/chat)</label>
-              <input
+              <label htmlFor="localEndpoint">로컬 비전 엔드포인트 (OpenAI 호환 또는 Ollama /api/chat)</label>
+              <input id="localEndpoint"
                 type="text"
                 className="text-input"
                 value={draft.localEndpoint}
@@ -131,8 +132,8 @@ export function AiSettingsModal({
             </div>
             <div className="setup-row">
               <div className="setup-group">
-                <label>모델명</label>
-                <input
+                <label htmlFor="localModel">모델명</label>
+                <input id="localModel"
                   type="text"
                   className="text-input"
                   value={draft.localModel}
@@ -143,8 +144,8 @@ export function AiSettingsModal({
                 />
               </div>
               <div className="setup-group">
-                <label>토큰 (선택)</label>
-                <input
+                <label htmlFor="localApiKey">토큰 (선택)</label>
+                <input id="localApiKey"
                   type="password"
                   className="text-input"
                   value={draft.localApiKey}
@@ -161,8 +162,8 @@ export function AiSettingsModal({
         {draft.mode === 'gemini' && (
           <div className="ai-form-fields">
             <div className="setup-group">
-              <label>Gemini API Key (브라우저 로컬에만 저장됨)</label>
-              <input
+              <label htmlFor="geminiApiKey">Gemini API Key (브라우저 로컬에만 저장됨)</label>
+              <input id="geminiApiKey"
                 type="password"
                 className="text-input"
                 value={draft.geminiApiKey}
@@ -173,8 +174,8 @@ export function AiSettingsModal({
               />
             </div>
             <div className="setup-group">
-              <label>모델</label>
-              <input
+              <label htmlFor="geminiModel">모델</label>
+              <input id="geminiModel"
                 type="text"
                 className="text-input"
                 value={draft.geminiModel}
@@ -190,8 +191,8 @@ export function AiSettingsModal({
         {draft.mode === 'openai' && (
           <div className="ai-form-fields">
             <div className="setup-group">
-              <label>OpenAI API Key (브라우저 로컬에만 저장됨)</label>
-              <input
+              <label htmlFor="openaiApiKey">OpenAI API Key (브라우저 로컬에만 저장됨)</label>
+              <input id="openaiApiKey"
                 type="password"
                 className="text-input"
                 value={draft.openaiApiKey}
@@ -202,8 +203,8 @@ export function AiSettingsModal({
               />
             </div>
             <div className="setup-group">
-              <label>모델</label>
-              <input
+              <label htmlFor="openaiModel">모델</label>
+              <input id="openaiModel"
                 type="text"
                 className="text-input"
                 value={draft.openaiModel}
@@ -244,6 +245,6 @@ export function AiSettingsModal({
           </button>
         </div>
       </div>
-    </div>
+    </RaidDialog>
   );
 }

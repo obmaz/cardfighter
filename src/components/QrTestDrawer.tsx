@@ -1,3 +1,4 @@
+import { RaidDialog } from './RaidDialog';
 import { useEffect, useMemo, useState } from 'react';
 import QRCode from 'qrcode';
 import { BookOpen, Bot, Play, QrCode, Trash2, X } from 'lucide-react';
@@ -14,7 +15,7 @@ interface QrTestDrawerProps {
   onClose: () => void;
   p1Seeker: SeekerId;
   p2Seeker: SeekerId;
-  onSimulateScan: (qrCode: string) => void;
+  onSimulateScan: (qrCode: string) => string | undefined;
   onSimulateAiImage?: (imageDataUrl: string) => void;
   grimoire?: DiscoveredAiCard[];
   onCastGrimoireCard?: (card: DiscoveredAiCard) => void;
@@ -129,6 +130,7 @@ export function QrTestDrawer({
   >('p1');
   const [selectedQrCard, setSelectedQrCard] = useState<CardDef | null>(null);
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
+  const [manualError, setManualError] = useState('');
   const [manualInput, setManualInput] = useState('');
   const [busySampleId, setBusySampleId] = useState<string | null>(null);
 
@@ -140,8 +142,8 @@ export function QrTestDrawer({
   }, [tab, p1Seeker, p2Seeker]);
 
   useEffect(() => {
+    setQrDataUrl('');
     if (!selectedQrCard) {
-      setQrDataUrl('');
       return;
     }
     let cancelled = false;
@@ -174,7 +176,7 @@ export function QrTestDrawer({
   };
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
+    <RaidDialog label="테스트 카드 덱" className="modal-backdrop" onClose={onClose}>
       <div className="drawer-panel" onClick={(e) => e.stopPropagation()}>
         <div className="drawer-header">
           <div>
@@ -183,7 +185,7 @@ export function QrTestDrawer({
               가상 QR 스캔, 카메라 QR 테스트, 또는 실물 일러스트 카드로 AI 비전 인식을 바로 실행하세요.
             </p>
           </div>
-          <button type="button" className="icon-btn" onClick={onClose}>
+          <button type="button" className="icon-btn" aria-label="닫기" onClick={onClose}>
             <X size={18} />
           </button>
         </div>
@@ -194,8 +196,12 @@ export function QrTestDrawer({
           onSubmit={(e) => {
             e.preventDefault();
             if (!manualInput.trim()) return;
-            onSimulateScan(manualInput.trim());
-            setManualInput('');
+            const error = onSimulateScan(manualInput.trim());
+            setManualError(error ?? '');
+            if (!error) {
+              setManualInput('');
+              onClose();
+            }
           }}
         >
           <input
@@ -209,6 +215,7 @@ export function QrTestDrawer({
           </button>
         </form>
 
+        {manualError && <p role="alert">{manualError}</p>}
         <div className="drawer-tabs">
           <button
             type="button"
@@ -401,6 +408,6 @@ export function QrTestDrawer({
           )}
         </div>
       </div>
-    </div>
+    </RaidDialog>
   );
 }

@@ -1,3 +1,4 @@
+import { RaidDialog } from './components/RaidDialog';
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import {
   Bot,
@@ -190,20 +191,6 @@ export function App() {
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        if (aiSettingsOpen) setAiSettingsOpen(false);
-        else if (drawerOpen) setDrawerOpen(false);
-        else if (helpOpen) setHelpOpen(false);
-        else if (setupOpen) setSetupOpen(false);
-        else if (scanSheetOpen) setScanSheetOpen(false);
-        else if (infoOpen) setInfoOpen(false);
-        else if (menuOpen) setMenuOpen(false);
-        else if (game.pendingColorChoice) {
-          setGame((g) => clearPendingColorChoice(g));
-        }
-        return;
-      }
-
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !e.shiftKey) {
         if (
           setupOpen ||
@@ -379,6 +366,7 @@ export function App() {
       const hit = result.state.logs[0];
       setScanStatus({ text: `${hit.cardName} (-${hit.damageDealt})` });
     }
+    return result.error;
   };
 
   const handleTriggerSynergy = () => {
@@ -781,7 +769,7 @@ export function App() {
 
       {/* MENU SHEET */}
       {menuOpen && (
-        <div className="sheet-backdrop" onClick={() => setMenuOpen(false)}>
+        <RaidDialog label="메뉴" className="sheet-backdrop" onClose={() => setMenuOpen(false)}>
           <div className="sheet-panel menu-sheet" onClick={(e) => e.stopPropagation()}>
             <div className="sheet-head">
               <h3>메뉴</h3>
@@ -912,12 +900,12 @@ export function App() {
               </button>
             </div>
           </div>
-        </div>
+        </RaidDialog>
       )}
 
       {/* CARD SCAN SHEET */}
       {scanSheetOpen && (
-        <div className="sheet-backdrop" onClick={() => setScanSheetOpen(false)}>
+        <RaidDialog label="카드 스캔" className="sheet-backdrop" onClose={() => setScanSheetOpen(false)}>
           <div
             className="sheet-panel sheet-panel-tall"
             onClick={(e) => e.stopPropagation()}
@@ -948,6 +936,7 @@ export function App() {
                   setDrawerOpen(true);
                 }}
                 onRequireAiConfig={() => {
+                  setScanSheetOpen(false);
                   setScanStatus({
                     text: '자동 인식을 사용하려면 먼저 AI 에이전트를 설정하세요.',
                     isError: true,
@@ -974,12 +963,12 @@ export function App() {
               </button>
             </div>
           </div>
-        </div>
+        </RaidDialog>
       )}
 
       {/* TACTICAL INFO SHEET */}
       {infoOpen && (
-        <div className="sheet-backdrop" onClick={() => setInfoOpen(false)}>
+        <RaidDialog label="전술 정보" className="sheet-backdrop" onClose={() => setInfoOpen(false)}>
           <div className="sheet-panel" onClick={(e) => e.stopPropagation()}>
             <div className="sheet-head">
               <h3>전술 정보</h3>
@@ -1258,12 +1247,12 @@ export function App() {
               </section>
             </div>
           </div>
-        </div>
+        </RaidDialog>
       )}
 
       {/* DUAL / COLORLESS ATTRIBUTE PICKER MODAL */}
       {game.pendingColorChoice && (
-        <div className="modal-backdrop">
+        <RaidDialog label="속성 선택" className="modal-backdrop" onClose={() => setGame(clearPendingColorChoice)} dismissOnBackdrop={false}>
           <div className="choice-modal">
             <h3>속성 선택</h3>
             <p>
@@ -1291,12 +1280,12 @@ export function App() {
               취소
             </button>
           </div>
-        </div>
+        </RaidDialog>
       )}
 
       {/* BOSS GIMMICK HELP MODAL */}
       {helpOpen && (
-        <div className="modal-backdrop" onClick={() => setHelpOpen(false)}>
+        <RaidDialog label="보스 기믹" className="modal-backdrop" onClose={() => setHelpOpen(false)}>
           <div className="choice-modal help-modal" onClick={(e) => e.stopPropagation()}>
             <span className="modal-eyebrow">AETHERIA · 비전 보스 레이드</span>
             <h3>
@@ -1332,12 +1321,12 @@ export function App() {
               확인
             </button>
           </div>
-        </div>
+        </RaidDialog>
       )}
 
       {/* VICTORY / DEFEAT OVERLAY */}
       {(game.phase === 'victory' || game.phase === 'defeat') && raidGrade && (
-        <div className="modal-backdrop">
+        <RaidDialog label="레이드 결과" className="modal-backdrop">
           <div className={`result-modal result-${game.phase}`}>
             <span className="modal-eyebrow">AETHERIA · 비전 보스 레이드</span>
             <div className="result-header-row">
@@ -1434,12 +1423,12 @@ export function App() {
               </button>
             </div>
           </div>
-        </div>
+        </RaidDialog>
       )}
 
       {/* BOSS / SEEKER SETUP MODAL */}
       {setupOpen && (
-        <div className="modal-backdrop" onClick={() => setSetupOpen(false)}>
+        <RaidDialog label="보스 및 덱 편성" className="modal-backdrop" onClose={() => setSetupOpen(false)}>
           <div className="setup-modal" onClick={(e) => e.stopPropagation()}>
             <span className="modal-eyebrow">AETHERIA · 비전 보스 레이드</span>
             <h3>보스 및 덱 편성</h3>
@@ -1540,14 +1529,14 @@ export function App() {
 
             <div className="setup-row">
               <div className="setup-group">
-                <label>P1 카드 덱</label>
+                <label htmlFor="p1Seeker">P1 카드 덱</label>
                 <div className="setup-seeker-select-row">
                   <img
                     src={getSeekerPortraitUrl(p1Seeker)}
                     alt={SEEKER_ROSTER[p1Seeker].name}
                     className="setup-seeker-thumb"
                   />
-                  <select
+                  <select id="p1Seeker"
                     value={p1Seeker}
                     onChange={(e) => setP1Seeker(e.target.value as SeekerId)}
                   >
@@ -1560,14 +1549,14 @@ export function App() {
                 </div>
               </div>
               <div className="setup-group">
-                <label>P2 카드 덱</label>
+                <label htmlFor="p2Seeker">P2 카드 덱</label>
                 <div className="setup-seeker-select-row">
                   <img
                     src={getSeekerPortraitUrl(p2Seeker)}
                     alt={SEEKER_ROSTER[p2Seeker].name}
                     className="setup-seeker-thumb"
                   />
-                  <select
+                  <select id="p2Seeker"
                     value={p2Seeker}
                     onChange={(e) => setP2Seeker(e.target.value as SeekerId)}
                   >
@@ -1627,7 +1616,7 @@ export function App() {
               </button>
             </div>
           </div>
-        </div>
+        </RaidDialog>
       )}
 
       {/* QR TEST & SIMULATOR DRAWER */}
@@ -1636,7 +1625,7 @@ export function App() {
         onClose={() => setDrawerOpen(false)}
         p1Seeker={game.players[0].seekerId}
         p2Seeker={game.players[1].seekerId}
-        onSimulateScan={(code) => handleScanCode(code)}
+        onSimulateScan={handleScanCode}
         onSimulateAiImage={!aiBusy && game.phase === 'coop_turn' ? handleCaptureForAi : undefined}
         grimoire={grimoire}
         onCastGrimoireCard={game.phase === 'coop_turn' ? card => castAiAction(card, '도감') : undefined}
