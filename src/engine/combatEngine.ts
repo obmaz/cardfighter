@@ -93,6 +93,7 @@ export function createInitialGameState(
       resolvedColor: null,
       boostCards: [],
     },
+    boostedThisRound: false,
     roundColorCounts: { red: 0, green: 0, blue: 0 },
     lastDiceRoll: null,
     lastAiAction: null,
@@ -771,7 +772,7 @@ function resolveCardExecution(
     : null;
 
   const isFirstBoostOfRound =
-    isBoost && !state.logs.some((l) => l.round === state.round && l.isBoost);
+    isBoost && !state.boostedThisRound;
   const isChainFinisher =
     isBoost && state.activeChain.boostCards.length === 1;
   const chronoDialTriggered =
@@ -1042,6 +1043,7 @@ function resolveCardExecution(
     },
     players: finalPlayers,
     activeChain: nextChain,
+    boostedThisRound: state.boostedThisRound || isBoost,
     roundColorCounts: nextColorCounts,
     lastDiceRoll: dice ?? state.lastDiceRoll,
     boss: {
@@ -1435,6 +1437,7 @@ export function startNextRound(prevState: GameState): GameState {
     round: nextRound,
     phase: 'coop_turn',
     fieldEcho: null,
+    boostedThisRound: false,
     roundColorCounts: { red: 0, green: 0, blue: 0 },
     activeChain: {
       ownerSlot: 0,
@@ -1495,43 +1498,24 @@ export function advanceGauntletStage(prevState: GameState): GameState {
   const stageScore = computeRaidGrade(prevState).score;
   const nextStage = prevState.gauntletStage + 1;
   const nextBossId = GAUNTLET_ORDER[nextStage];
-  const nextBoss = createInitialBossState(nextBossId, prevState.difficulty);
+  const encounter = createInitialGameState(
+    nextBossId, prevState.players[0].seekerId, prevState.players[1].seekerId,
+    prevState.relicId, prevState.difficulty,
+  );
+  for (const player of encounter.players) {
+    player.maxHandSize = prevState.players[player.slot].maxHandSize;
+    player.cardsInHandEstimate = player.maxHandSize;
+  }
 
   let state: GameState = {
-    ...prevState,
-    boss: nextBoss,
-    round: 1,
-    maxRounds: BOSS_TEMPLATES[nextBossId].maxRounds,
-    phase: 'coop_turn',
-    teamHp: Math.min(prevState.maxTeamHp, prevState.teamHp + 4),
-    teamProtection: prevState.relicId === 'aegis_core' ? 3 : 0,
+    ...encounter,
+    gauntletMode: true,
     gauntletStage: nextStage,
     gauntletTotalScore: prevState.gauntletTotalScore + stageScore,
-    fieldEcho: null,
-    lastReaction: null,
-    roundColorCounts: { red: 0, green: 0, blue: 0 },
-    pendingColorChoice: null,
-    endReason: null,
-    activeChain: {
-      ownerSlot: 0,
-      mainCard: null,
-      resolvedColor: null,
-      boostCards: [],
-    },
-    players: [
-      {
-        ...prevState.players[0],
-        actedThisRound: false,
-        lanternCharged: false,
-        cardsInHandEstimate: 7,
-      },
-      {
-        ...prevState.players[1],
-        actedThisRound: false,
-        lanternCharged: false,
-        cardsInHandEstimate: 7,
-      },
-    ],
+    teamHp: Math.min(prevState.maxTeamHp, prevState.teamHp + 4),
+    synergyGauge: prevState.synergyGauge,
+    effectQueue: [],
+    nextEventId: prevState.nextEventId,
   };
 
   state = pushEvent(state, {
@@ -1542,7 +1526,7 @@ export function advanceGauntletStage(prevState: GameState): GameState {
         : nextBossId === 'chronos_wyrm'
           ? 'lantern'
           : 'red',
-    label: `건틀릿 ${nextStage + 1}/${GAUNTLET_ORDER.length}: ${nextBoss.name} 출현! (팀 체력 +4)`,
+    label: `건틀릿 ${nextStage + 1}/${GAUNTLET_ORDER.length}: ${state.boss.name} 출현! (팀 체력 +4)`,
   });
 
   return state;

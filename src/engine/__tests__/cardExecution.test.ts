@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  clearPendingColorChoice, createInitialGameState, declareExhaustion, scanCard,
+  advanceGauntletStage, clearPendingColorChoice, createInitialGameState, declareExhaustion, scanCard,
 } from '../combatEngine';
 
 describe('card resolution', () => {
@@ -50,4 +50,21 @@ it('records only remaining health on a lethal hit', () => {
   state.boss.hp = 1;
   state.boss.shields.red = 0;
   expect(scanCard(state, 'KD_KHOR_R03').state.stats.maxSingleHit).toBe(1);
+});
+
+it('starts each gauntlet boss with its own grade inputs, logs and first boost', () => {
+  let state = createInitialGameState('kalos_prime', 'khor', 'asha', 'chrono_dial', 'normal', true);
+  state = declareExhaustion(state, 0);
+  state = scanCard(state, 'KD_KHOR_R02').state;
+  state = scanCard(state, 'KD_ASHA_R01').state;
+  state = scanCard(state, 'KD_ASHA_G08').state;
+  const next = advanceGauntletStage({ ...state, phase: 'victory' });
+  expect(next.stats.totalDamageDealt).toBe(0);
+  expect(next.stats.reactionsTriggered).toBe(0);
+  expect(next.logs).toEqual([]);
+  expect(next.boostedThisRound).toBe(false);
+  expect(next.players[0].exhaustionCount).toBe(0);
+  expect(next.players[0].cardsInHandEstimate).toBe(6);
+  expect(next.gauntletTotalScore).toBeGreaterThan(0);
+  expect(next.synergyGauge).toBe(state.synergyGauge);
 });

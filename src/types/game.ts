@@ -283,6 +283,7 @@ export interface GameState {
   stats: RaidStats;
   players: [PlayerState, PlayerState];
   activeChain: ActiveActionChain;
+  boostedThisRound: boolean;
   roundColorCounts: Record<BaseColor, number>;
   lastDiceRoll: DiceRollSummary | null;
   lastAiAction: AiCardAction | null;
