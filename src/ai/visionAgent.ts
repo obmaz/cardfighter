@@ -22,10 +22,15 @@ export const DEFAULT_AI_CONFIG: AiAgentConfig = {
   localModel: 'qwen2.5vl',
   localApiKey: '',
   geminiApiKey: '',
-  geminiModel: 'gemini-2.5-flash',
+  geminiModel: 'gemini-3.5-flash-lite',
   openaiApiKey: '',
   openaiModel: 'gpt-4o-mini',
 };
+
+function resolveGeminiModel(model: string): string {
+  const id = model.trim();
+  return !id || id === 'gemini-2.5-flash' ? DEFAULT_AI_CONFIG.geminiModel : id;
+}
 
 export function loadAiConfig(): AiAgentConfig {
   const raw = readStoredJson(STORAGE_KEY);
@@ -36,6 +41,7 @@ export function loadAiConfig(): AiAgentConfig {
     if (key !== 'mode' && typeof value === 'string') config[key] = value;
   }
   if (raw.mode === 'local' || raw.mode === 'gemini' || raw.mode === 'openai') config.mode = raw.mode;
+  config.geminiModel = resolveGeminiModel(config.geminiModel);
   return config;
 }
 
@@ -307,7 +313,7 @@ async function requestCompletion(
   const gemini = config.mode === 'gemini';
   const local = config.mode === 'local';
   const url = gemini
-    ? `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(config.geminiModel.trim() || DEFAULT_AI_CONFIG.geminiModel)}:generateContent`
+    ? `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(resolveGeminiModel(config.geminiModel))}:generateContent`
     : local ? config.localEndpoint.trim() : 'https://api.openai.com/v1/chat/completions';
   const ollama = local && new URL(url).pathname.replace(/\/+$/, '') === '/api/chat';
   const model = local ? config.localModel.trim() : config.openaiModel.trim() || DEFAULT_AI_CONFIG.openaiModel;
@@ -325,7 +331,7 @@ async function requestCompletion(
     const parts = media
       ? [{ text: prompt }, { inline_data: { mime_type: media[1], data: media[2] } }]
       : [{ text: prompt }];
-    body = { contents: [{ parts }], ...(media && { generationConfig: { temperature: 0.25, responseMimeType: 'application/json' } }) };
+    body = { contents: [{ parts }], ...(media && { generationConfig: { responseMimeType: 'application/json' } }) };
   } else if (ollama) {
     body = { model, stream: false, ...(media && { format: 'json' }), messages: [
       { role: 'user', content: prompt, ...(media && { images: [media[2]] }) },

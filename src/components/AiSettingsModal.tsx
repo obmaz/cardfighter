@@ -2,6 +2,7 @@ import { RaidDialog } from './RaidDialog';
 import { useEffect, useRef, useState } from 'react';
 import { Bot, CheckCircle2, Cpu, KeyRound, Sparkles, X } from 'lucide-react';
 import {
+  DEFAULT_AI_CONFIG,
   testAiConnection,
   type AiAgentConfig,
   type AiProviderMode,
@@ -140,7 +141,7 @@ export function AiSettingsModal({
                 onChange={(e) =>
                   changeDraft({ ...draft, localEndpoint: e.target.value })
                 }
-                placeholder="http://localhost:11434/v1/chat/completions"
+                placeholder={DEFAULT_AI_CONFIG.localEndpoint}
               />
             </div>
             <div className="setup-row">
@@ -195,7 +196,7 @@ export function AiSettingsModal({
                 onChange={(e) =>
                   changeDraft({ ...draft, geminiModel: e.target.value })
                 }
-                placeholder="gemini-2.5-flash"
+                placeholder={DEFAULT_AI_CONFIG.geminiModel}
               />
             </div>
           </div>
@@ -224,7 +225,7 @@ export function AiSettingsModal({
                 onChange={(e) =>
                   changeDraft({ ...draft, openaiModel: e.target.value })
                 }
-                placeholder="gpt-4o-mini"
+                placeholder={DEFAULT_AI_CONFIG.openaiModel}
               />
             </div>
           </div>
