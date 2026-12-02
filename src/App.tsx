@@ -50,7 +50,7 @@ import {
   loadAiGrimoire,
   recordAiCardToGrimoire,
 } from './engine/aiGrimoire';
-import { clearUndoStack, popUndoSnapshot, pushUndoSnapshot } from './engine/undoHistory';
+import { useRaidSession } from './useRaidSession';
 import {
   analyzeCardWithAI,
   isAiConfigured,
@@ -126,6 +126,8 @@ const COLOR_KO: Record<BaseColor | 'lantern', string> = {
   lantern: '랜턴',
 };
 
+const AI_READING = 'AI 에이전트가 카드를 읽고 있습니다...';
+
 export function App() {
   const [bossId, setBossId] = useState<BossId>('vainglory_core');
   const [p1Seeker, setP1Seeker] = useState<SeekerId>('khor');
@@ -134,26 +136,13 @@ export function App() {
   const [difficulty, setDifficulty] = useState<DifficultyTier>('normal');
   const [gauntletMode, setGauntletMode] = useState(false);
 
-  const [{ game, undoStack }, setGameState] = useState<{ game: GameState; undoStack: GameState[] }>(() => ({
-    game: createInitialGameState('vainglory_core', 'khor', 'asha', 'prism_lens', 'normal', false),
-    undoStack: [],
-  }));
-  const setGame = useCallback((updater: GameState | ((g: GameState) => GameState)) => {
-    setGameState((prev) => ({
-      ...prev,
-      game: typeof updater === 'function' ? updater(prev.game) : updater,
-    }));
-  }, []);
+  const { game, undoStack, session, setGame, undo } = useRaidSession();
   const handleUndo = useCallback(() => {
-    setGameState((prev) => {
-      if (prev.game.phase !== 'coop_turn') return prev;
-      const { previous, nextStack } = popUndoSnapshot(prev.undoStack);
-      if (!previous) return prev;
+    if (undo()) {
       sfx.playUndo();
       setScanStatus({ text: '직전 행동을 되돌렸습니다.' });
-      return { game: previous, undoStack: nextStack };
-    });
-  }, []);
+    }
+  }, [undo]);
   const [muted, setMuted] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [setupOpen, setSetupOpen] = useState(false);
@@ -170,6 +159,18 @@ export function App() {
   const [grimoire, setGrimoire] = useState<DiscoveredAiCard[]>(() =>
     loadAiGrimoire(),
   );
+  const analysis = useRef<{ game: GameState; controller: AbortController } | null>(null);
+  useEffect(() => {
+    const request = analysis.current;
+    if (request && request.game !== session.current.game) {
+      request.controller.abort();
+      analysis.current = null;
+      setAiBusy(false);
+      setScanStatus(status => status?.text === AI_READING ? null : status);
+    }
+  }, [game, session]);
+  useEffect(() => () => { analysis.current?.controller.abort(); }, []);
+
   const victoryRecordedRef = useRef(false);
   const [scanStatus, setScanStatus] = useState<{
     text: string;
@@ -249,19 +250,13 @@ export function App() {
         }
         if (game.phase === 'coop_turn') {
           e.preventDefault();
-          setGameState((prev) => ({
-            game: resolveBossCounterPhase(prev.game),
-            undoStack: clearUndoStack(),
-          }));
+          setGame(resolveBossCounterPhase, 'clear');
         } else if (game.phase === 'boss_counter') {
           e.preventDefault();
           setGame((g) => proceedToMaintenance(g));
         } else if (game.phase === 'maintenance') {
           e.preventDefault();
-          setGameState((prev) => ({
-            game: startNextRound(prev.game),
-            undoStack: clearUndoStack(),
-          }));
+          setGame(startNextRound, 'clear');
         }
       }
     };
@@ -287,75 +282,42 @@ export function App() {
     setAiConfig(next);
   };
 
-  const handleCaptureForAi = useCallback(
-    async (imageDataUrl: string) => {
-      if (!isAiConfigured(aiConfig)) {
-        setScanStatus({
-          text: '먼저 AI 설정에서 로컬 모델 또는 API Key를 입력하세요.',
-          isError: true,
-        });
-        setAiSettingsOpen(true);
-        return;
-      }
+  const castAiAction = useCallback((action: AiCardAction, source: string) => {
+    const result = applyAiCardAction(session.current.game, action);
+    setGame(result.state, result.error ? 'keep' : 'push');
+    if (result.error) {
+      setScanStatus({ text: result.error, isError: true });
+      return;
+    }
+    setGrimoire(recordAiCardToGrimoire(action));
+    setScanStatus({ text: `[${source}] ${action.cardName} → ${action.skillTitle} (${result.state.logs[0].damageDealt})` });
+  }, [session, setGame]);
 
-      setAiBusy(true);
-      setScanStatus({ text: 'AI 에이전트가 카드를 읽고 있습니다...' });
-      try {
-        const action = await analyzeCardWithAI(imageDataUrl, game.boss, aiConfig);
-        setGrimoire(recordAiCardToGrimoire(action));
-        setGameState((prev) => {
-          const res = applyAiCardAction(prev.game, action);
-          if (res.error) {
-            setScanStatus({ text: res.error, isError: true });
-            return { ...prev, game: res.state };
-          }
-          setScanStatus({
-            text: `[AI] ${action.cardName} → ${action.skillTitle} (${action.damage})`,
-          });
-          return {
-            game: res.state,
-            undoStack: pushUndoSnapshot(prev.undoStack, prev.game),
-          };
-        });
-      } catch (err) {
-        setScanStatus({
-          text: err instanceof Error ? err.message : 'AI 카드 인식 실패',
-          isError: true,
-        });
-      } finally {
+  const handleCaptureForAi = async (imageDataUrl: string) => {
+    if (analysis.current || game !== session.current.game || game.phase !== 'coop_turn' || game.pendingColorChoice) return;
+    if (!isAiConfigured(aiConfig)) {
+      setScanStatus({ text: '먼저 AI 연결 정보를 입력하세요.', isError: true });
+      setAiSettingsOpen(true);
+      return;
+    }
+    const controller = new AbortController();
+    analysis.current = { game, controller };
+    setAiBusy(true);
+    setScanStatus({ text: AI_READING });
+    try {
+      const action = await analyzeCardWithAI(imageDataUrl, game.boss, aiConfig, controller.signal);
+      if (!controller.signal.aborted && game === session.current.game) castAiAction(action, 'AI');
+    } catch (err) {
+      if (!controller.signal.aborted && game === session.current.game) {
+        setScanStatus({ text: err instanceof Error ? err.message : 'AI 카드 인식 실패', isError: true });
+      }
+    } finally {
+      if (analysis.current?.controller === controller) {
+        analysis.current = null;
         setAiBusy(false);
       }
-    },
-    [aiConfig, game.boss],
-  );
-
-  const handleCastGrimoireCard = useCallback((card: DiscoveredAiCard) => {
-    const action: AiCardAction = {
-      cardName: card.cardName,
-      color: card.color,
-      skillTitle: card.skillTitle,
-      damage: card.damage,
-      guard: card.guard,
-      disruptChallenge: card.disruptChallenge,
-      specialNote: card.specialNote,
-      battleCry: card.battleCry,
-    };
-    setGameState((prev) => {
-      const res = applyAiCardAction(prev.game, action);
-      if (res.error) {
-        setScanStatus({ text: res.error, isError: true });
-        return { ...prev, game: res.state };
-      }
-      setScanStatus({
-        text: `[도감] ${action.cardName} → ${action.skillTitle} (${action.damage})`,
-      });
-      return {
-        game: res.state,
-        undoStack: pushUndoSnapshot(prev.undoStack, prev.game),
-      };
-    });
-    setGrimoire(recordAiCardToGrimoire(action));
-  }, []);
+    }
+  };
 
   const handleClearGrimoire = useCallback(() => {
     clearAiGrimoire();
@@ -383,17 +345,14 @@ export function App() {
     setRelicId(nextRelic);
     setDifficulty(nextDifficulty);
     setGauntletMode(nextGauntlet);
-    setGameState({
-      game: createInitialGameState(
+    setGame(createInitialGameState(
         nextBoss,
         nextP1,
         nextP2,
         nextRelic,
         nextDifficulty,
         nextGauntlet,
-      ),
-      undoStack: clearUndoStack(),
-    });
+      ), 'clear');
     setScanStatus({
       text: nextGauntlet
         ? '3연전 건틀릿 시작! 첫 번째 보스 출현!'
@@ -404,55 +363,29 @@ export function App() {
 
   const handleAdvanceGauntlet = () => {
     victoryRecordedRef.current = false;
-    setGameState((prev) => ({
-      game: advanceGauntletStage(prev.game),
-      undoStack: clearUndoStack(),
-    }));
+    setGame(advanceGauntletStage, 'clear');
     setScanStatus({ text: '다음 보스 출현! 팀 체력 +4 회복' });
   };
 
-  const handleScanCode = useCallback(
-    (qrCode: string, chosenColor?: BaseColor) => {
-      setGameState((prev) => {
-        const res = scanCard(prev.game, qrCode, chosenColor);
-        if (res.error) {
-          setScanStatus({ text: res.error, isError: true });
-          return { ...prev, game: res.state };
-        }
-        if (res.state.pendingColorChoice) {
-          setScanStatus({
-            text: `${res.state.pendingColorChoice.card.name}: 속성 선택`,
-          });
-          return { ...prev, game: res.state };
-        }
-        const latest = res.state.logs[0];
-        setScanStatus({
-          text: latest
-            ? `${latest.cardName}${latest.damageDealt > 0 ? ` (-${latest.damageDealt})` : ''}`
-            : `스캔: ${qrCode}`,
-        });
-        return {
-          game: res.state,
-          undoStack: pushUndoSnapshot(prev.undoStack, prev.game.pendingColorChoice ? clearPendingColorChoice(prev.game) : prev.game),
-        };
-      });
-    },
-    [],
-  );
+  const handleScanCode = (qrCode: string, chosenColor?: BaseColor) => {
+    const result = scanCard(session.current.game, qrCode, chosenColor);
+    const pending = result.state.pendingColorChoice;
+    setGame(result.state, result.error || pending ? 'keep' : 'push');
+    if (result.error) {
+      setScanStatus({ text: result.error, isError: true });
+    } else if (pending) {
+      setScanStatus({ text: `${pending.card.name} 속성을 선택하세요.` });
+    } else {
+      const hit = result.state.logs[0];
+      setScanStatus({ text: `${hit.cardName} (-${hit.damageDealt})` });
+    }
+  };
 
   const handleTriggerSynergy = () => {
-    setGameState((prev) => {
-      const res = triggerSynergyUltimate(prev.game);
-      if (res.error) {
-        setScanStatus({ text: res.error, isError: true });
-        return { ...prev, game: res.state };
-      }
-      setScanStatus({ text: '성좌 공명 발동! 보스에게 관통 피해 & 팀 방어 +3' });
-      return {
-        game: res.state,
-        undoStack: pushUndoSnapshot(prev.undoStack, prev.game),
-      };
-    });
+    const result = triggerSynergyUltimate(session.current.game);
+    setGame(result.state, result.error ? 'keep' : 'push');
+    setScanStatus(result.error ? { text: result.error, isError: true }
+      : { text: '성좌 공명 발동! 보스에게 관통 피해 & 팀 방어 +3' });
   };
 
   const handleColorPick = (color: BaseColor) => {
@@ -550,13 +483,7 @@ export function App() {
             className="medallion-exhaust-btn"
             disabled={game.phase !== 'maintenance' && game.phase !== 'coop_turn'}
             onClick={() =>
-              setGameState((prev) => ({
-                game: declareExhaustion(prev.game, player.slot),
-                undoStack:
-                  prev.game.phase === 'coop_turn'
-                    ? pushUndoSnapshot(prev.undoStack, prev.game)
-                    : prev.undoStack,
-              }))
+              setGame(g => declareExhaustion(g, player.slot), game.phase === 'coop_turn' ? 'push' : 'keep')
             }
             title="탈진 선언"
           >
@@ -708,10 +635,7 @@ export function App() {
                 type="button"
                 className="micro-confirm-btn"
                 onClick={() =>
-                  setGameState((prev) => ({
-                    game: commitCurrentChain(prev.game),
-                    undoStack: pushUndoSnapshot(prev.undoStack, prev.game),
-                  }))
+                  setGame(commitCurrentChain, 'push')
                 }
               >
                 <img
@@ -769,10 +693,7 @@ export function App() {
                 type="button"
                 className="flank-pill phase-flank-btn"
                 onClick={() =>
-                  setGameState((prev) => ({
-                    game: resolveBossCounterPhase(prev.game),
-                    undoStack: clearUndoStack(),
-                  }))
+                  setGame(resolveBossCounterPhase, 'clear')
                 }
               >
                 턴 종료
@@ -792,10 +713,7 @@ export function App() {
                 type="button"
                 className="flank-pill phase-flank-btn"
                 onClick={() =>
-                  setGameState((prev) => ({
-                    game: startNextRound(prev.game),
-                    undoStack: clearUndoStack(),
-                  }))
+                  setGame(startNextRound, 'clear')
                 }
               >
                 {game.round >= game.maxRounds ? '결과' : `${game.round + 1}R`}
@@ -1218,10 +1136,7 @@ export function App() {
                       type="button"
                       className="btn-ghost btn-confirm-chain"
                       onClick={() =>
-                        setGameState((prev) => ({
-                          game: commitCurrentChain(prev.game),
-                          undoStack: pushUndoSnapshot(prev.undoStack, prev.game),
-                        }))
+                        setGame(commitCurrentChain, 'push')
                       }
                     >
                       확정
@@ -1316,13 +1231,7 @@ export function App() {
                           game.phase !== 'maintenance' && game.phase !== 'coop_turn'
                         }
                         onClick={() =>
-                          setGameState((prev) => ({
-                            game: declareExhaustion(prev.game, player.slot),
-                            undoStack:
-                              prev.game.phase === 'coop_turn'
-                                ? pushUndoSnapshot(prev.undoStack, prev.game)
-                                : prev.undoStack,
-                          }))
+                          setGame(g => declareExhaustion(g, player.slot), game.phase === 'coop_turn' ? 'push' : 'keep')
                         }
                       >
                         탈진
@@ -1728,9 +1637,9 @@ export function App() {
         p1Seeker={game.players[0].seekerId}
         p2Seeker={game.players[1].seekerId}
         onSimulateScan={(code) => handleScanCode(code)}
-        onSimulateAiImage={(img) => void handleCaptureForAi(img)}
+        onSimulateAiImage={!aiBusy && game.phase === 'coop_turn' ? handleCaptureForAi : undefined}
         grimoire={grimoire}
-        onCastGrimoireCard={handleCastGrimoireCard}
+        onCastGrimoireCard={game.phase === 'coop_turn' ? card => castAiAction(card, '도감') : undefined}
         onClearGrimoire={handleClearGrimoire}
       />
 

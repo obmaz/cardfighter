@@ -596,19 +596,12 @@ export function applyAiCardAction(
     action.color === 'lantern' ? undefined : action.color,
     rng,
   );
-  return {
-    state: {
-      ...result.state,
-      lastAiAction: action,
-      stats: result.error
-        ? result.state.stats
-        : {
-            ...result.state.stats,
-            aiScansCount: result.state.stats.aiScansCount + 1,
-          },
-    },
-    error: result.error,
-  };
+  if (result.error) return result;
+  return { state: {
+    ...result.state,
+    lastAiAction: action,
+    stats: { ...result.state.stats, aiScansCount: result.state.stats.aiScansCount + 1 },
+  } };
 }
 
 function resolveCardExecution(
