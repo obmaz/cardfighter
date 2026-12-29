@@ -57,11 +57,11 @@ const COLOR_HEX: Record<BaseColor | 'lantern' | 'void', number> = {
 };
 
 const DICE_COLOR_BADGE: Record<string, { label: string; cls: string }> = {
-  red: { label: '힘 +2', cls: 'die-red' },
-  green: { label: '기교 +2', cls: 'die-green' },
-  blue: { label: '지혜 +2', cls: 'die-blue' },
-  wild: { label: '별빛 +2', cls: 'die-wild' },
-  blank: { label: '공백 +0', cls: 'die-blank' },
+  red: { label: '힘', cls: 'die-red' },
+  green: { label: '기교', cls: 'die-green' },
+  blue: { label: '지혜', cls: 'die-blue' },
+  wild: { label: '별빛', cls: 'die-wild' },
+  blank: { label: '공백', cls: 'die-blank' },
 };
 
 
@@ -92,6 +92,7 @@ export function BossViewportPixi({
 
   const previousQueue = useRef<CombatEffectEvent[]>([]);
   const [rendererFailed, setRendererFailed] = useState(false);
+  const [artReady, setArtReady] = useState(false);
   const pendingEventsRef = useRef<CombatEffectEvent[]>([]);
   const prevStanceRef = useRef<{ bossId: BossId; stance: TemporalStance | null }>({
     bossId: boss.id,
@@ -142,6 +143,7 @@ export function BossViewportPixi({
     const slashes: SlashFx[] = [];
     const floaters: FloatingLabel[] = [];
 
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
     let shakeTimer = 0;
     let shakeStrength = 0;
     let flashTimer = 0;
@@ -221,6 +223,7 @@ export function BossViewportPixi({
         if (vainTex) bossTextures.vainglory_core = vainTex;
         if (kalosTex) bossTextures.kalos_prime = kalosTex;
         if (chronoTex) bossTextures.chronos_wyrm = chronoTex;
+        setArtReady(true);
       });
 
       const spawnParticles = (
@@ -363,12 +366,13 @@ export function BossViewportPixi({
         });
         const txt = new Text({ text: textStr, style });
         txt.anchor.set(0.5);
-        txt.x = cx + (Math.random() - 0.5) * 40;
-        txt.y = cy - 45 + (Math.random() - 0.5) * 20;
+        txt.x = cx;
+        if (txt.width > app.screen.width * .85) txt.scale.set(app.screen.width * .85 / txt.width);
+        txt.y = cy;
         labelLayer.addChild(txt);
         floaters.push({
           text: txt,
-          vy: -52,
+          vy: -32,
           life: 1.25,
           maxLife: 1.25,
         });
@@ -376,8 +380,8 @@ export function BossViewportPixi({
 
       const drawBoss = (w: number, h: number, b: BossState) => {
         const cx = w * 0.5;
-        const cy = h * 0.40;
-        const bossScale = Math.max(0.95, Math.min(1.95, h / 430));
+        const cy = h * (w > h ? 0.424 : 0.40);
+        const bossScale = Math.min(w / 202, h / (h < 540 ? 480 : 430));
         const isPhase2 = b.phase === 2;
         const speedMult = isPhase2 ? 1.85 : 1;
 
@@ -386,7 +390,7 @@ export function BossViewportPixi({
           const texH = arenaBgSprite.texture.height || 1;
           const scale = Math.max(w / texW, h / texH);
           arenaBgSprite.x = w * 0.5;
-          arenaBgSprite.y = h * 0.5;
+          arenaBgSprite.y = h * 0.5 + Math.max(0, texH * scale - h) * 0.14;
           arenaBgSprite.scale.set(scale);
           arenaBgSprite.tint = isPhase2
             ? b.id === 'kalos_prime'
@@ -463,7 +467,7 @@ export function BossViewportPixi({
           alpha: isPhase2 ? 0.36 : 0.22,
         });
 
-        bossLayer.x = cx + (Math.random() - 0.5) * bossRecoil * 12;
+        bossLayer.x = reducedMotion.matches ? cx : cx + (Math.random() - 0.5) * bossRecoil * 12;
         bossLayer.y =
           cy +
           (b.staggered ? 6 : Math.sin(elapsed * (isPhase2 ? 3.8 : 2.4)) * 5);
@@ -670,13 +674,34 @@ export function BossViewportPixi({
       app.ticker.add((ticker) => {
         if (destroyed) return;
         const dt = ticker.deltaMS / 1000;
-        elapsed += dt;
+        if (!reducedMotion.matches) elapsed += dt;
+        else shakeTimer = 0;
 
         const w = app.screen.width;
         const h = app.screen.height;
         const cx = w * 0.5;
-        const cy = h * 0.40;
+        const cy = h * (w > h ? 0.424 : 0.40);
 
+        // Keep one readable impact per input even when a hit breaks multiple
+        // shields, triggers a reaction and starts phase two simultaneously.
+        const pending = pendingEventsRef.current;
+        if (pending.length) {
+          floaters.splice(0).forEach(f => f.text.destroy());
+          const hit = pending.find(ev => ['card_hit', 'boost_chain', 'lantern_beam', 'synergy_ultimate', 'boss_counter'].includes(ev.kind));
+          const accent = [...pending].reverse().find(ev => ['phase_two', 'boss_stagger', 'chain_finisher', 'elemental_reaction', 'shield_break', 'blocked', 'exhaustion'].includes(ev.kind));
+          const numberSize = Math.round(Math.min(62, Math.max(28, h * .065)));
+          if (hit) {
+            const counter = hit.kind === 'boss_counter';
+            const label = hit.amount ? `${counter ? '반격 ' : ''}−${hit.amount}` : counter ? '방어 성공' : '무적';
+            spawnFloater(cx, cy - 12, label, counter ? 0xff8776 : 0xffedb5, numberSize);
+          }
+          if (accent) {
+            const title = accent.kind === 'phase_two' ? '2페이즈 각성!' : accent.kind === 'boss_stagger' ? '그로기!'
+              : accent.kind === 'chain_finisher' ? '트리플 체인!' : accent.kind === 'elemental_reaction'
+                ? accent.label.split(']')[0].split('[').pop()! : accent.label;
+            spawnFloater(cx, cy - numberSize, title, 0xffe091, Math.max(16, numberSize * .55));
+          }
+        }
         while (pendingEventsRef.current.length > 0) {
           const ev = pendingEventsRef.current.shift()!;
           const hex = COLOR_HEX[ev.color] ?? 0xffffff;
@@ -687,7 +712,6 @@ export function BossViewportPixi({
             bossRecoil = 1.0;
             spawnSlash(cx, cy, hex, ev.kind);
             spawnParticles(cx, cy, hex, ev.kind === 'boost_chain' ? 36 : 24, 280);
-            spawnFloater(cx, cy, ev.label, hex);
           } else if (ev.kind === 'elemental_reaction') {
             const [hue1, hue2] = getReactionHues(ev);
             shakeTimer = 0.34;
@@ -697,7 +721,6 @@ export function BossViewportPixi({
             spawnSlash(cx, cy, hue1, 'elemental_reaction', hue2);
             spawnParticles(cx, cy, hue1, 28, 340);
             spawnParticles(cx, cy, hue2, 28, 340);
-            spawnFloater(cx, cy - 10, ev.label, 0xfef08a, 21);
           } else if (ev.kind === 'synergy_ultimate') {
             shakeTimer = 0.5;
             shakeStrength = 16;
@@ -707,7 +730,6 @@ export function BossViewportPixi({
             spawnParticles(cx, cy, 0xfbbf24, 34, 420);
             spawnParticles(cx, cy, 0x38bdf8, 24, 380);
             spawnParticles(cx, cy, 0xf472b6, 20, 360);
-            spawnFloater(cx, cy - 14, ev.label, 0xfef08a, 22);
           } else if (ev.kind === 'phase_two') {
             const p2Hex =
               bossRef.current.id === 'kalos_prime'
@@ -722,7 +744,6 @@ export function BossViewportPixi({
             spawnSlash(cx, cy, p2Hex, 'phase_two');
             spawnParticles(cx, cy, p2Hex, 44, 360);
             spawnParticles(cx, cy, 0xfbbf24, 18, 280);
-            spawnFloater(cx, cy - 16, ev.label, 0xfca5a5, 21);
           } else if (ev.kind === 'lantern_beam') {
             shakeTimer = 0.4;
             shakeStrength = 14;
@@ -730,13 +751,11 @@ export function BossViewportPixi({
             bossRecoil = 1.5;
             spawnSlash(cx, cy, 0xfbbf24, 'lantern_beam');
             spawnParticles(cx, cy, 0xfbbf24, 56, 360);
-            spawnFloater(cx, cy, ev.label, 0xfef08a);
           } else if (ev.kind === 'shield_break') {
             shakeTimer = 0.25;
             shakeStrength = 8;
             spawnSlash(cx, cy, hex, 'shield_break');
             spawnParticles(cx, cy, hex, 32, 310);
-            spawnFloater(cx, cy - 20, ev.label, 0xffffff);
           } else if (ev.kind === 'chain_finisher') {
             shakeTimer = 0.36;
             shakeStrength = 12;
@@ -745,7 +764,6 @@ export function BossViewportPixi({
             spawnSlash(cx, cy, hex, 'chain_finisher');
             spawnParticles(cx, cy, hex, 28, 350);
             spawnParticles(cx, cy, 0xfbbf24, 16, 320);
-            spawnFloater(cx, cy - 12, ev.label, 0xfef08a, 20);
           } else if (ev.kind === 'boss_stagger') {
             shakeTimer = 0.45;
             shakeStrength = 14;
@@ -754,20 +772,17 @@ export function BossViewportPixi({
             spawnSlash(cx, cy, 0xfbbf24, 'boss_stagger');
             spawnParticles(cx, cy, 0xfbbf24, 40, 360);
             spawnParticles(cx, cy, 0xffffff, 18, 280);
-            spawnFloater(cx, cy - 18, ev.label, 0xfef08a, 21);
           } else if (ev.kind === 'boss_counter') {
             shakeTimer = 0.35;
             shakeStrength = 11;
             spawnSlash(cx, cy, hex, 'boss_counter');
             spawnParticles(cx, cy, hex, 30, 260);
-            spawnFloater(cx, cy, ev.label, 0xff6b6b);
           } else {
             spawnParticles(cx, cy, hex, 16, 180);
-            spawnFloater(cx, cy - 16, ev.label, hex);
           }
         }
 
-        if (shakeTimer > 0) {
+        if (shakeTimer > 0 && !reducedMotion.matches) {
           shakeTimer = Math.max(0, shakeTimer - dt);
           world.x = (Math.random() - 0.5) * shakeStrength * 2;
           world.y = (Math.random() - 0.5) * shakeStrength * 2;
@@ -838,7 +853,7 @@ export function BossViewportPixi({
   return (
     <div className={`boss-viewport ${boss.phase === 2 ? 'viewport-phase2' : ''}`}>
       <div ref={hostRef} className="boss-pixi-canvas" />
-      {rendererFailed && <img className="boss-fallback-art" src={`./assets/${boss.id}.png`} alt={boss.name} />}
+      {(rendererFailed || !artReady) && <img className="boss-fallback-art" src={`./assets/${boss.id}.png`} alt={boss.name} />}
 
       {lastDiceRoll && (
         <div key={`dice-${lastDiceRoll.id}`} className="dice-tray-overlay">
@@ -848,7 +863,7 @@ export function BossViewportPixi({
               const info = DICE_COLOR_BADGE[die.face] ?? DICE_COLOR_BADGE.blank;
               return (
                 <span key={`${lastDiceRoll.id}-${dieIdx}`} className={`die-chip ${info.cls}`}>
-                  {info.label}
+                  {info.label} +{die.bonusPower}
                 </span>
               );
             })}

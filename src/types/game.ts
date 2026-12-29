@@ -262,6 +262,11 @@ export interface LastReactionInfo {
   id: number;
 }
 
+export interface RoundPlay {
+  color: BaseColor;
+  finisher: boolean;
+}
+
 export interface GameState {
   boss: BossState;
   round: number;
@@ -282,7 +287,7 @@ export interface GameState {
   players: [PlayerState, PlayerState];
   activeChain: ActiveActionChain;
   boostedThisRound: boolean;
-  roundColorCounts: Record<BaseColor, number>;
+  roundPlays: RoundPlay[];
   lastDiceRoll: DiceRollSummary | null;
   lastAiAction: AiCardAction | null;
   pendingColorChoice: PendingColorChoice | null;

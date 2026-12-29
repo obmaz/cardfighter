@@ -1,0 +1,234 @@
+dialog.card-deck-dialog {
+  padding: 8px;
+}
+
+.card-deck-dialog .drawer-panel {
+  width: min(100%, 940px);
+  min-width: 0;
+  max-height: min(92dvh, 880px);
+  padding: 12px;
+  gap: 8px;
+  background: var(--bg-panel);
+  border-color: rgba(212, 168, 83, .45);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.card-deck-dialog .drawer-header {
+  align-items: center;
+  gap: 8px;
+}
+
+.card-deck-dialog h2 {
+  font-size: 18px;
+  margin: 0 auto 0 0;
+  color: #fef3c7;
+}
+
+.card-deck-dialog button,
+.deck-qr-dialog button {
+  min-height: 40px;
+}
+
+.card-deck-dialog .icon-btn {
+  color: var(--text-main);
+  width: 40px;
+  display: grid;
+  place-items: center;
+}
+
+.card-deck-dialog button:focus-visible,
+.card-deck-dialog input:focus-visible {
+  outline: 2px solid var(--amber);
+  outline-offset: -2px;
+}
+
+.card-deck-dialog .manual-qr-form input {
+  min-width: 0;
+  font-size: 16px;
+}
+
+.card-deck-dialog .manual-qr-form input::placeholder {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.card-deck-dialog .drawer-sub,
+.card-deck-dialog .deck-error {
+  font-size: 12px;
+  line-height: 1.5;
+  color: #b7c7d9;
+  margin: 0;
+}
+
+.card-deck-dialog .deck-error {
+  color: #ffb6b7;
+  font-weight: 700;
+}
+
+.card-deck-dialog .drawer-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.card-deck-dialog .drawer-tabs button {
+  justify-content: center;
+  color: #cbd5e1;
+  padding: 6px 2px;
+}
+
+.card-deck-dialog .drawer-tabs button.active {
+  color: var(--bg-deep);
+}
+
+.card-deck-dialog .drawer-body {
+  display: block;
+  min-height: min(140px, 30dvh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: #536280 transparent;
+  scrollbar-width: thin;
+}
+
+.card-deck-dialog .card-sim-grid,
+.card-deck-dialog .vision-samples-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 246px), 1fr));
+  padding: 0;
+  overflow: visible;
+}
+
+.card-deck-dialog .sim-card {
+  gap: 6px;
+  padding: 10px;
+}
+
+.card-deck-dialog .sim-card-top,
+.card-deck-dialog .sim-card-element {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: #cbd5e1;
+}
+
+.card-deck-dialog .sim-card-name {
+  font-size: 16px;
+}
+
+.card-deck-dialog .sim-card-desc,
+.card-deck-dialog .sim-stats,
+.card-deck-dialog .btn-sim-qr,
+.card-deck-dialog .btn-sim-play {
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.card-deck-dialog .sim-card-desc {
+  color: #b7c7d9;
+}
+
+.card-deck-dialog .btn-sim-qr {
+  background: var(--bg-panel);
+  padding: 4px 12px;
+}
+
+.deck-qr-dialog .qr-preview-box {
+  width: min(100%, 320px);
+  max-height: 100%;
+  overflow-y: auto;
+}
+
+.deck-qr-dialog .qr-preview-img {
+  width: min(100%, 240px);
+  height: auto;
+  flex-shrink: 0;
+  border-radius: 0;
+}
+
+.deck-qr-dialog p { margin: 0; }
+.deck-qr-dialog button { width: 100%; }
+
+.rune-collection {
+  padding: 12px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  margin-bottom: 8px;
+  font-size: 12px;
+}
+
+.rune-collection-head,
+.rune-track span,
+.rune-words {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+
+.rune-collection-head {
+  justify-content: space-between;
+  font-weight: 700;
+  font-size: 14px;
+  color: #fde68a;
+}
+
+.rune-collection p {
+  line-height: 1.5;
+  color: #cbd5e1;
+}
+
+.rune-words {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.rune-words button {
+  font-size: 12px;
+  padding-inline: 12px;
+}
+
+.rune-progress {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.rune-track span {
+  flex-wrap: wrap;
+}
+
+.rune-track progress {
+  display: block;
+  width: 100%;
+  height: 8px;
+  margin-top: 4px;
+  accent-color: currentColor;
+  color-scheme: dark;
+}
+
+@media (min-width: 640px) {
+  .card-deck-dialog .drawer-tabs {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
+  .card-deck-dialog .drawer-panel {
+    padding: 16px;
+    gap: 12px;
+  }
+}
+
+@media (max-height: 500px) {
+  .card-deck-dialog .drawer-panel {
+    max-height: 100%;
+    padding: 8px;
+  }
+
+  .card-deck-dialog .drawer-body {
+    overflow: visible;
+    flex-shrink: 0;
+  }
+}

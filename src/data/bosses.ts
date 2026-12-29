@@ -44,7 +44,7 @@ export const DIFFICULTY_META: Record<
     label: '심연 (Abyss)',
     hpMultiplier: 1.35,
     scoreBonus: 30,
-    description: '보스 체력 +35%, 전 보호막 +1, 기본 반격 +1, 클리어 점수 +30',
+    description: '체력 +35%, 전 보호막·반격 +1, 점수 +30. 지정된 3색 순서로만 그로기 발동',
   },
 };
 

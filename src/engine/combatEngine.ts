@@ -8,6 +8,8 @@ import {
   pickNextRoundWeakness,
 } from '../data/bosses';
 import { CARD_BY_ID, SEEKER_ROSTER, getAllowedColors } from '../data/cards';
+import { abyssSeal, turnProgress } from './turnPath';
+import { getRuneById, runeForCode } from './runes';
 import { computeRaidGrade } from './raidCodex';
 import type {
   AiCardAction,
@@ -97,7 +99,7 @@ export function createInitialGameState(
       boostCards: [],
     },
     boostedThisRound: false,
-    roundColorCounts: { red: 0, green: 0, blue: 0 },
+    roundPlays: [],
     lastDiceRoll: null,
     lastAiAction: null,
     pendingColorChoice: null,
@@ -241,7 +243,7 @@ const REACTION_SPECS: Record<ReactionKind, ElementalReactionSpec> = {
   },
 };
 
-function resolveElementalReaction(
+export function resolveElementalReaction(
   primed: BaseColor | null,
   incoming: BaseColor,
 ): { nextPrimed: BaseColor | null; reaction: ElementalReactionSpec | null } {
@@ -393,7 +395,7 @@ function applyVictoryIfDead(state: GameState): GameState {
   return {
     ...state,
     phase: 'victory',
-    endReason: `${state.boss.name}을(를) ${state.round}라운드 만에 격파했습니다!`,
+    endReason: `${state.boss.name} 격파! ${state.round}라운드 만에 승리했습니다.`,
   };
 }
 
@@ -459,10 +461,10 @@ export function triggerSynergyUltimate(
     };
   }
 
-  const multiplier =
-    (prevState.boss.isUnstable ? 1.5 : 1) *
-    (prevState.boss.staggered ? 1.25 : 1);
-  const damage = Math.min(prevState.boss.hp, Math.ceil(SYNERGY_BASE_DAMAGE * multiplier));
+  if (prevState.pendingColorChoice) {
+    return { state: prevState, error: '먼저 카드의 속성을 선택하거나 취소하세요.' };
+  }
+  const damage = Math.min(prevState.boss.hp, SYNERGY_BASE_DAMAGE);
   const newBossHp = Math.max(0, prevState.boss.hp - damage);
   const brokeInvuln = prevState.boss.invulnerable;
 
@@ -552,18 +554,17 @@ export function scanCard(
   chosenColor?: BaseColor,
   rng: RngFn = Math.random,
 ): { state: GameState; error?: string } {
-  const qrCode = rawQrCode.trim().toUpperCase();
-  const card = CARD_BY_ID[qrCode];
-  if (!card) {
-    return {
-      state: prevState,
-      error: `등록되지 않은 카드 QR 코드입니다: ${qrCode}`,
-    };
-  }
+  const raw = rawQrCode.trim();
+  if (!raw) return { state: prevState, error: 'QR 코드가 비어 있습니다.' };
+  // Keep only the skill ID in combat state. Never follow or log scanned URLs.
+  const id = raw.toUpperCase();
+  const card = id.startsWith('KD_') ? CARD_BY_ID[id]
+    : id.startsWith('RUNE_') ? getRuneById(id) : runeForCode(raw);
+  if (!card) return { state: prevState, error: '등록되지 않은 카드 번호입니다.' };
   if (card.seeker !== 'shared' && !prevState.players.some((p) => p.seekerId === card.seeker)) {
     return { state: prevState, error: '현재 편성에 없는 탐구자의 카드입니다.' };
   }
-  return resolveCardExecution(prevState, qrCode, card, chosenColor, rng);
+  return resolveCardExecution(prevState, card.id, card, chosenColor, rng);
 }
 
 export function applyAiCardAction(
@@ -644,9 +645,7 @@ function resolveCardExecution(
     const casterIdx = chargedPlayerIdx as 0 | 1;
     const dice = rollDice(card.diceCount, 'lantern', state.nextEventId, rng);
     const totalPower = card.power + (dice?.totalBonus ?? 0);
-    const multiplier =
-      (state.boss.isUnstable ? 1.5 : 1) * (state.boss.staggered ? 1.25 : 1);
-    const damage = Math.min(state.boss.hp, Math.ceil(totalPower * multiplier));
+    const damage = Math.min(state.boss.hp, totalPower);
 
     const players: [PlayerState, PlayerState] = [
       casterIdx === 0 ? { ...state.players[0], lanternCharged: false } : state.players[0],
@@ -698,6 +697,11 @@ function resolveCardExecution(
     state = checkAndApplyPhase2(state);
     state = applyVictoryIfDead(state);
     return { state };
+  }
+
+  const turn = turnProgress(state);
+  if (turn.remaining === 0) {
+    return { state: prevState, error: '이번 턴의 카드를 모두 사용했어요. 충전한 기술을 쓰거나 턴을 종료하세요.' };
   }
 
   const allowedColors = getAllowedColors(card.color);
@@ -880,10 +884,9 @@ function resolveCardExecution(
 
   const newBossHp = Math.max(0, state.boss.hp - hpDamage);
 
-  const nextColorCounts = {
-    ...state.roundColorCounts,
-    [resolvedColor]: state.roundColorCounts[resolvedColor] + 1,
-  };
+  const roundPlays = [...state.roundPlays, { color: resolvedColor, finisher: isChainFinisher }];
+  const nextTurn = turnProgress({ roundPlays, boss: state.boss });
+  const nextColorCounts = nextTurn.counts;
 
   let isUnstable = state.boss.isUnstable;
   let justBecameUnstable = false;
@@ -962,10 +965,10 @@ function resolveCardExecution(
     state.boss.roundReactions + (reaction ? 1 : 0);
   const allShieldsZero =
     nextShields.red === 0 && nextShields.green === 0 && nextShields.blue === 0;
-  const justStaggered =
-    !state.boss.staggered &&
-    (nextRoundReactions >= 2 ||
-      (allShieldsZero && shieldBrokenNow));
+  const seal = abyssSeal({ ...state, roundPlays });
+  const justStaggered = !state.boss.staggered && (seal
+    ? seal.complete
+    : nextRoundReactions >= 2 || (allShieldsZero && shieldBrokenNow));
   const nextStaggered = state.boss.staggered || justStaggered;
   const nextStaggerCount = state.boss.staggerCount + (justStaggered ? 1 : 0);
 
@@ -985,6 +988,7 @@ function resolveCardExecution(
 
   const totalEffectiveDamage = shieldDamage + hpDamage;
   const logNoteParts: string[] = [];
+  if (nextTurn.bonus && !turn.bonus) logNoteParts.push(`${nextTurn.bonus} · 추가 행동 +1`);
   if (isBoost) logNoteParts.push(`부스트 +${card.boostValue}`);
   if (isChainFinisher) logNoteParts.push('트리플 공명 피니시! (+4)');
   if (weaknessBonus > 0) logNoteParts.push('약점 공략 (+2)');
@@ -1030,7 +1034,7 @@ function resolveCardExecution(
     players: finalPlayers,
     activeChain: nextChain,
     boostedThisRound: state.boostedThisRound || isBoost,
-    roundColorCounts: nextColorCounts,
+    roundPlays,
     lastDiceRoll: dice ?? state.lastDiceRoll,
     boss: {
       ...state.boss,
@@ -1143,7 +1147,7 @@ function resolveCardExecution(
 }
 
 export function resolveBossCounterPhase(prevState: GameState): GameState {
-  if (prevState.phase !== 'coop_turn') return prevState;
+  if (prevState.phase !== 'coop_turn' || prevState.pendingColorChoice) return prevState;
   let state = commitCurrentChain(prevState);
 
   if (state.boss.staggered) {
@@ -1385,7 +1389,7 @@ export function startNextRound(prevState: GameState): GameState {
     return {
       ...prevState,
       phase: 'defeat',
-      endReason: `제한 라운드(${prevState.maxRounds}라운드) 내에 ${prevState.boss.name}을(를) 처치하지 못했습니다.`,
+      endReason: `제한 시간인 ${prevState.maxRounds}라운드가 끝났습니다. 보스 잔여 체력 ${prevState.boss.hp}.`,
     };
   }
 
@@ -1413,8 +1417,9 @@ export function startNextRound(prevState: GameState): GameState {
     round: nextRound,
     phase: 'coop_turn',
     fieldEcho: null,
+    lastReaction: null,
     boostedThisRound: false,
-    roundColorCounts: { red: 0, green: 0, blue: 0 },
+    roundPlays: [],
     activeChain: {
       ownerSlot: 0,
       mainCard: null,
@@ -1439,9 +1444,10 @@ export function startNextRound(prevState: GameState): GameState {
       intent: nextIntent,
       temporalStance: nextTemporalStance,
       staggered: false,
+      lastBark: null,
       roundReactions: 0,
       weaknessColor: pickNextRoundWeakness(
-        prevState.roundColorCounts,
+        turnProgress(prevState).counts,
         nextRound,
       ),
     },
@@ -1515,8 +1521,7 @@ const CHALLENGE_COLOR_NAME: Record<BaseColor, string> = {
 
 export function getPhaseAdvanceLabel({ phase, round, maxRounds }: GameState): string | null {
   if (phase === 'coop_turn') return '턴 종료';
-  if (phase === 'boss_counter') return '정비로';
-  if (phase === 'maintenance') return round >= maxRounds ? '결과' : `${round + 1}R`;
+  if (phase === 'boss_counter' || phase === 'maintenance') return round >= maxRounds ? '결과' : `${round + 1}라운드`;
   return null;
 }
 
@@ -1531,11 +1536,18 @@ export function getTacticalHint(state: GameState): string {
   if (state.players.some((p) => p.lanternCharged)) {
     return '랜턴 충전 완료! 랜턴 카드를 스캔해 강력한 일격을 가하세요.';
   }
+  if (turnProgress(state).remaining === 0) {
+    return '카드를 모두 사용했어요. 예상 반격을 확인하고 턴을 종료하세요.';
+  }
   if (state.boss.invulnerable) {
     if (state.boss.shields.blue === 0) {
       return '무적 결계 중입니다. 파랑 플라스크가 이미 파쇄됐으니 공명을 100% 채워 성좌 공명을 발동하세요.';
     }
     return '무적 결계 중입니다. 파랑 플라스크를 파쇄해 랜턴을 충전한 뒤 사용하거나, 공명을 100% 채워 성좌 공명을 발동하세요.';
+  }
+  const seal = abyssSeal(state);
+  if (seal && !seal.complete) {
+    return `심연 봉인 · ${seal.colors.map(color => CHALLENGE_COLOR_NAME[color]).join(' → ')} 순서로 공격하면 그로기가 발동합니다.`;
   }
   if (state.boss.challenges.length > 0) {
     const req = CHALLENGE_COLOR_NAME[state.boss.challenges[0].requiredColor];
@@ -1558,7 +1570,7 @@ export function getTacticalHint(state: GameState): string {
   }
   if (state.boss.weaknessColor) {
     const weakName = CHALLENGE_COLOR_NAME[state.boss.weaknessColor];
-    return `라운드 약점 [${weakName}] 공략 시 위력 +2 · 공명 +5!`;
+    return `라운드 약점 [${weakName}] 공략 시 위력 +2 · 공명 +5! 첫 카드로 맞히면 추가 행동 +1.`;
   }
   return '카드를 스캔해 원소를 부여하고 3장 콤보 체인을 노리세요!';
 }

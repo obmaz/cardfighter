@@ -1,0 +1,143 @@
+.scanner-sheet-body .card-reader {
+  display: grid;
+  grid-template-rows: minmax(160px, 1fr) auto auto;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  word-break: keep-all;
+}
+
+.card-reader .qr-viewfinder-box {
+  container-type: size;
+  overflow: hidden;
+}
+
+.card-reader .vision-reticle {
+  width: min(67cqw, 67cqh);
+  height: min(67cqw, 67cqh);
+  transform: translate(-50%, -50%);
+  box-shadow: 0 0 0 100vmax rgb(0 0 0 / 32%);
+}
+
+.card-reader.scan-pulse .vision-reticle {
+  border-color: var(--amber);
+}
+
+.card-reader .camera-fallback {
+  color: var(--amber);
+  font-size: 14px;
+  line-height: 1.5;
+  max-width: 310px;
+  gap: 8px;
+}
+
+.card-reader .fallback-btn {
+  min-height: 42px;
+  font-size: 14px;
+}
+
+.reader-info {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 4px;
+  padding: 8px 12px 0;
+  color: #cbd5e1;
+  font-size: 13px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.reader-info:empty {
+  display: none;
+}
+
+.reader-info strong {
+  color: #fde68a;
+  font-variant-numeric: tabular-nums;
+}
+
+.reader-info .status-ok {
+  color: #6ee7b7;
+  font-weight: 700;
+}
+
+.reader-info .status-err {
+  color: #fca5a5;
+}
+
+.reader-tools {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  padding: 10px;
+}
+
+.reader-modes {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) repeat(2, 44px);
+  gap: 6px;
+}
+
+.reader-tools .scan-icon-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 44px;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.reader-tools .scan-icon-btn[aria-pressed='true'] {
+  color: #ffedb5;
+  background: #56380b;
+  border-color: var(--amber);
+}
+
+.reader-tools .scan-primary-btn {
+  padding-inline: 4px;
+}
+
+.reader-tools .scan-primary-btn:first-child {
+  grid-column: 1 / -1;
+}
+
+.reader-tools small {
+  grid-column: 1 / -1;
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+@media (max-width: 400px) {
+  .reader-tools .scan-icon-btn[aria-pressed] svg {
+    display: none;
+  }
+}
+
+@media (max-height: 660px) {
+  .sheet-panel:has(.card-reader) {
+    height: 100dvh;
+    max-height: 100dvh;
+  }
+  .sheet-panel:has(.card-reader) :is(.sheet-head, .sheet-foot-row) {
+    padding-block: 6px;
+  }
+}
+
+@media (max-height: 520px) and (min-width: 490px) {
+  .scanner-sheet-body .card-reader {
+    grid-template-columns: minmax(148px, 1fr) 292px;
+    grid-template-rows: minmax(min-content, 1fr) auto;
+  }
+  .card-reader .qr-viewfinder-box {
+    grid-row: 1 / 3;
+    min-height: 160px;
+  }
+  .reader-info {
+    align-content: center;
+  }
+}

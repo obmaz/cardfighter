@@ -2058,9 +2058,7 @@ body {
 
 #root {
   width: 100%;
-  max-width: 560px;
   height: 100dvh;
-  margin: 0 auto;
 }
 
 .icon-btn {
@@ -2178,6 +2176,8 @@ body {
 }
 
 .sheet-foot-row {
+  display: flex;
+  gap: 8px;
   padding: 10px 14px calc(14px + env(safe-area-inset-bottom));
   border-top: 1px solid var(--border-subtle);
   flex-shrink: 0;

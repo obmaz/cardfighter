@@ -1,8 +1,11 @@
 import { RaidDialog } from './RaidDialog';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import QRCode from 'qrcode';
-import { BookOpen, Bot, Play, QrCode, Trash2, X } from 'lucide-react';
-import { CARDS, getCardsForSeeker, SEEKER_ROSTER } from '../data/cards';
+import { BookOpen, Bot, Gem, Play, Printer, QrCode, Trash2, X } from 'lucide-react';
+import { CARDS, getAllowedColors, getCardsForSeeker, SEEKER_ROSTER } from '../data/cards';
+import { loadRunes, runeForCode, RUNES } from '../engine/runes';
+import { ElementEmblem } from './FantasyIcons';
+import '../styles/cardDeck.css';
 import type {
   BaseColor,
   CardDef,
@@ -20,6 +23,7 @@ interface QrTestDrawerProps {
   grimoire?: DiscoveredAiCard[];
   onCastGrimoireCard?: (card: DiscoveredAiCard) => void;
   onClearGrimoire?: () => void;
+  onPrint?: () => void;
 }
 
 interface VisionSampleCard {
@@ -114,6 +118,107 @@ async function sampleToJpegDataUrl(sample: VisionSampleCard): Promise<string> {
   }
 }
 
+const ELEMENT_NAMES = { red: '빨강', green: '초록', blue: '파랑' };
+const COLORS = ['red', 'green', 'blue'] as const;
+type DeckTab = 'p1' | 'p2' | 'lantern' | 'runes' | 'vision_samples' | 'grimoire';
+
+function RuneCollection({ found, onPick }: {
+  found: CardDef[];
+  onPick: (word: string) => void;
+}) {
+  return (
+    <section className="rune-collection" aria-label="룬 수집 현황">
+      <div className="rune-collection-head">
+        <strong>{found.length === RUNES.length ? '모든 룬 발견!' : '발견한 룬'}</strong>
+        <span>{found.length} / {RUNES.length}</span>
+      </div>
+      <div className="rune-progress">
+        {COLORS.map(color => {
+          const total = RUNES.filter(card => card.color === color).length;
+          const count = found.filter(card => card.color === color).length;
+          return (
+            <div className={`rune-track tag-${color}`} key={color}>
+              <span><ElementEmblem color={color} size={18} />{ELEMENT_NAMES[color]} {count}/{total}</span>
+              <progress value={count} max={total} aria-label={`${ELEMENT_NAMES[color]} 룬`} />
+            </div>
+          );
+        })}
+      </div>
+      <p>일반 QR이나 단어마다 정해진 룬이 발동합니다. 원문은 저장하지 않고 발견한 룬만 이 기기에 남겨요.</p>
+      <div className="rune-words">
+        <span>체험 단어</span>
+        {['불꽃', '용', '별빛'].map((word, i) => (
+          <button type="button" key={word} className={`mini-btn tag-${COLORS[i]}`}
+            onClick={() => onPick(word)}>{word}</button>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function QrPreview({ card, onClose }: { card: CardDef; onClose: () => void }) {
+  const [qrDataUrl, setQrDataUrl] = useState<string>();
+  useEffect(() => {
+    let cancelled = false;
+    void QRCode.toDataURL(card.id, {
+      width: 290, margin: 4, color: { dark: '#0b0e17', light: '#ffffff' },
+    }).then(url => { if (!cancelled) setQrDataUrl(url); })
+      .catch(() => { if (!cancelled) setQrDataUrl(''); });
+    return () => { cancelled = true; };
+  }, [card.id]);
+
+  return (
+    <RaidDialog label="카드 QR" className="modal-backdrop deck-qr-dialog" onClose={onClose}>
+      <div className="qr-preview-box">
+        <div className="qr-preview-head"><strong>{card.name}</strong><span>{card.id}</span></div>
+        {qrDataUrl ? <img src={qrDataUrl} alt={card.id} className="qr-preview-img" /> :
+          <span role="status">{qrDataUrl === '' ? 'QR을 만들 수 없습니다.' : 'QR 생성 중…'}</span>}
+        <p>다른 기기의 카드 스캔으로 읽어 보세요.</p>
+        <button type="button" className="btn-primary-sm" onClick={onClose}>목록으로</button>
+      </div>
+    </RaidDialog>
+  );
+}
+
+function DeckCard({ card, onPlay, onPreview }: {
+  card: CardDef;
+  onPlay: (id: string) => void;
+  onPreview?: (card: CardDef) => void;
+}) {
+  const colors = getAllowedColors(card.color);
+  return (
+    <div className={`sim-card sim-${card.color}`}>
+      <div className="sim-card-top">
+        <span className="sim-card-element">
+          {colors.map(color => <ElementEmblem key={color} color={color} size={18} />)}
+          {colors.length ? colors.map(color => ELEMENT_NAMES[color]).join('·') : '랜턴'}
+        </span>
+        <span className="sim-code">{card.id}</span>
+      </div>
+      <strong className="sim-card-name">{card.name}</strong>
+      <span className="sim-stats">
+        위력 {card.power}
+        {card.boostValue > 0 && ` · 부스트 ${card.boostValue}`}
+        {card.protection > 0 && ` · 보호 ${card.protection}`}
+        {card.diceCount > 0 && ` · 주사위 ${card.diceCount}`}
+      </span>
+      <div className="sim-card-desc">{card.description}</div>
+      <div className="sim-card-actions">
+        <button type="button" className="btn-sim-play" onClick={() => onPlay(card.id)}
+          aria-label={`${card.name} ${onPreview ? '가상 스캔' : '룬 발동'}`}>
+          <Play size={13} />{onPreview ? '가상 스캔' : '룬 발동'}
+        </button>
+        {onPreview && (
+          <button type="button" className="btn-sim-qr" onClick={() => onPreview(card)}
+            aria-label={`${card.name} QR 보기`}>
+            <QrCode size={14} /> QR 보기
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export function QrTestDrawer({
   open,
   onClose,
@@ -124,20 +229,22 @@ export function QrTestDrawer({
   grimoire = [],
   onCastGrimoireCard,
   onClearGrimoire,
+  onPrint,
 }: QrTestDrawerProps) {
-  const [tab, setTab] = useState<
-    'p1' | 'p2' | 'lantern' | 'vision_samples' | 'grimoire'
-  >('p1');
+  const [tab, setTab] = useState<DeckTab>('p1');
   const [selectedQrCard, setSelectedQrCard] = useState<CardDef | null>(null);
-  const [qrDataUrl, setQrDataUrl] = useState<string>('');
-  const [manualError, setManualError] = useState('');
+  const [scanError, setScanError] = useState('');
   const [manualInput, setManualInput] = useState('');
   const [busySampleId, setBusySampleId] = useState<string | null>(null);
+  const form = useRef<HTMLFormElement>(null);
+  const runes = useMemo(() => open ? loadRunes() : [], [open]);
 
   const pendingSample = useRef<symbol | null>(null);
   useLayoutEffect(() => {
     setBusySampleId(null);
-    setManualError('');
+    setScanError('');
+    setSelectedQrCard(null);
+    setManualInput('');
     return () => { pendingSample.current = null; };
   }, [open]);
 
@@ -145,28 +252,32 @@ export function QrTestDrawer({
     if (tab === 'p1') return getCardsForSeeker(p1Seeker);
     if (tab === 'p2') return getCardsForSeeker(p2Seeker);
     if (tab === 'lantern') return CARDS.filter((c) => c.color === 'lantern');
+    if (tab === 'runes') return runes;
     return [];
-  }, [tab, p1Seeker, p2Seeker]);
-
-  useEffect(() => {
-    setQrDataUrl('');
-    if (!selectedQrCard) {
-      return;
-    }
-    let cancelled = false;
-    void QRCode.toDataURL(selectedQrCard.id, {
-      width: 220,
-      margin: 2,
-      color: { dark: '#0b0e17', light: '#ffffff' },
-    }).then((url) => {
-      if (!cancelled) setQrDataUrl(url);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [selectedQrCard]);
+  }, [tab, p1Seeker, p2Seeker, runes]);
 
   if (!open) return null;
+
+  const tabs: { id: DeckTab; label: string; icon?: React.ReactNode }[] = [
+    { id: 'p1', label: `P1 ${SEEKER_ROSTER[p1Seeker].name.split(' ')[0]}` },
+    { id: 'p2', label: `P2 ${SEEKER_ROSTER[p2Seeker].name.split(' ')[0]}` },
+    { id: 'lantern', label: '공유 랜턴' },
+    { id: 'runes', label: '룬 도감', icon: <Gem size={14} /> },
+    { id: 'vision_samples', label: '비전 샘플', icon: <Bot size={14} /> },
+    { id: 'grimoire', label: 'AI 도감', icon: <BookOpen size={14} /> },
+  ];
+  const text = manualInput.trim();
+  const rune = text && !/^(KD|RUNE)_/i.test(text) ? runeForCode(text) : null;
+  const play = (code: string) => {
+    if (!code) return;
+    const error = onSimulateScan(code);
+    if (error) {
+      setScanError(error);
+      form.current?.scrollIntoView({ block: 'nearest' });
+    } else {
+      onClose();
+    }
+  };
 
   const handleSampleAiAnalyze = async (sample: VisionSampleCard) => {
     if (!onSimulateAiImage || busySampleId) return;
@@ -185,84 +296,75 @@ export function QrTestDrawer({
   };
 
   return (
-    <RaidDialog label="테스트 카드 덱" className="modal-backdrop" onClose={onClose}>
-      <div className="drawer-panel" onClick={(e) => e.stopPropagation()}>
+    <RaidDialog label="카드 덱" className="modal-backdrop card-deck-dialog" onClose={onClose}>
+      <div className="drawer-panel">
         <div className="drawer-header">
-          <div>
-            <h3>테스트 카드 덱 &amp; 비전 샘플</h3>
-            <p className="drawer-sub">
-              가상 QR 스캔, 카메라 QR 테스트, 또는 실물 일러스트 카드로 AI 비전 인식을 바로 실행하세요.
-            </p>
-          </div>
+          <h2>카드 덱</h2>
+          {onPrint && (
+            <button type="button" className="btn-ghost" onClick={onPrint}>
+              <Printer size={15} /> QR 카드 인쇄
+            </button>
+          )}
           <button type="button" className="icon-btn" aria-label="닫기" onClick={onClose}>
-            <X size={18} />
+            <X size={20} />
           </button>
         </div>
-
-        <form
-          className="manual-qr-form"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (!manualInput.trim()) return;
-            const error = onSimulateScan(manualInput.trim());
-            setManualError(error ?? '');
-            if (!error) {
-              setManualInput('');
-              onClose();
-            }
-          }}
-        >
+        <form ref={form} className="manual-qr-form" onSubmit={event => {
+          event.preventDefault();
+          play(text);
+        }}>
           <input
             type="text"
             value={manualInput}
-            onChange={(e) => setManualInput(e.target.value)}
-            placeholder="직접 QR 코드 입력 (예: KD_KHOR_R01)"
+            autoCapitalize="off"
+            autoComplete="off"
+            spellCheck={false}
+            onChange={event => { setScanError(''); setManualInput(event.target.value); }}
+            aria-label="QR 코드 또는 단어 입력"
+            aria-describedby="deck-input-hint"
+            placeholder="카드 코드 또는 단어 입력"
           />
-          <button type="submit" className="btn-primary-sm">
-            코드 전송
+          <button type="submit" className="btn-primary-sm" disabled={!text}>
+            {rune ? '룬 발동' : '카드 사용'}
           </button>
         </form>
-
-        {manualError && <p role="alert">{manualError}</p>}
-        <div className="drawer-tabs">
-          <button
-            type="button"
-            className={tab === 'p1' ? 'active' : ''}
-            onClick={() => setTab('p1')}
-          >
-            P1: {SEEKER_ROSTER[p1Seeker].name} (18장)
-          </button>
-          <button
-            type="button"
-            className={tab === 'p2' ? 'active' : ''}
-            onClick={() => setTab('p2')}
-          >
-            P2: {SEEKER_ROSTER[p2Seeker].name} (18장)
-          </button>
-          <button
-            type="button"
-            className={tab === 'lantern' ? 'active' : ''}
-            onClick={() => setTab('lantern')}
-          >
-            공유 랜턴 (2장)
-          </button>
-          <button
-            type="button"
-            className={tab === 'vision_samples' ? 'active' : ''}
-            onClick={() => setTab('vision_samples')}
-          >
-            <Bot size={12} /> 비전 카드 샘플 (4종)
-          </button>
-          <button
-            type="button"
-            className={tab === 'grimoire' ? 'active' : ''}
-            onClick={() => setTab('grimoire')}
-          >
-            <BookOpen size={12} /> 발견한 AI 도감 ({grimoire.length})
-          </button>
+        <p id="deck-input-hint" className="drawer-sub">
+          {rune ? (
+            <>룬 미리보기 · {rune.name} · {ELEMENT_NAMES[rune.color as BaseColor]} · 위력 {rune.power}</>
+          ) : '일반 QR이나 단어로 룬을 발견하세요. KD_로 시작하는 코드는 전용 카드에만 쓸 수 있어요.'}
+        </p>
+        {scanError && <p className="deck-error" role="alert">{scanError}</p>}
+        <div className="drawer-tabs" role="tablist" aria-label="카드 종류">
+          {tabs.map(({ id, label, icon }, index) => (
+            <button
+              key={id}
+              id={`deck-tab-${id}`}
+              type="button"
+              role="tab"
+              aria-selected={tab === id}
+              aria-controls="deck-panel"
+              tabIndex={tab === id ? 0 : -1}
+              className={tab === id ? 'active' : ''}
+              onClick={() => { setTab(id); setScanError(''); }}
+              onKeyDown={event => {
+                const n = tabs.length;
+                const next = event.key === 'ArrowRight' ? (index + 1) % n
+                  : event.key === 'ArrowLeft' ? (index + n - 1) % n
+                  : event.key === 'Home' ? 0 : event.key === 'End' ? n - 1 : -1;
+                if (next < 0) return;
+                event.preventDefault();
+                const button = event.currentTarget.parentElement?.querySelectorAll('button')[next];
+                button?.focus();
+                button?.click();
+              }}
+            >
+              {icon}{label}
+            </button>
+          ))}
         </div>
 
-        <div className="drawer-body">
+        <div key={tab} className="drawer-body" role="tabpanel" id="deck-panel"
+          aria-labelledby={`deck-tab-${tab}`} tabIndex={0}>
           {tab === 'vision_samples' ? (
             <div className="vision-samples-grid">
               {VISION_SAMPLES.map((sample) => (
@@ -358,63 +460,25 @@ export function QrTestDrawer({
             </div>
           ) : (
             <>
-              <div className="card-sim-grid">
-                {cards.map((card) => (
-                  <div key={card.id} className={`sim-card sim-${card.color}`}>
-                    <div className="sim-card-top">
-                      <span className="sim-code">{card.id}</span>
-                      <span className="sim-stats">
-                        위력 {card.power} / 부스트 +{card.boostValue}
-                        {card.protection > 0 ? ` / 보호 +${card.protection}` : ''}
-                        {card.diceCount > 0 ? ` / 🎲×${card.diceCount}` : ''}
-                      </span>
-                    </div>
-                    <div className="sim-card-name">{card.name}</div>
-                    <div className="sim-card-desc">{card.description}</div>
-                    <div className="sim-card-actions">
-                      <button
-                        type="button"
-                        className="btn-sim-play"
-                        onClick={() => {
-                          onSimulateScan(card.id);
-                          onClose();
-                        }}
-                      >
-                        <Play size={12} />
-                        가상 스캔
-                      </button>
-                      <button
-                        type="button"
-                        className="btn-sim-qr"
-                        onClick={() => setSelectedQrCard(card)}
-                      >
-                        <QrCode size={12} />
-                        QR 보기
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              {selectedQrCard && cards.includes(selectedQrCard) && (
-                <div className="qr-preview-box">
-                  <div className="qr-preview-head">
-                    <strong>{selectedQrCard.name}</strong>
-                    <span>{selectedQrCard.id}</span>
-                  </div>
-                  {qrDataUrl && (
-                    <img
-                      src={qrDataUrl}
-                      alt={selectedQrCard.id}
-                      className="qr-preview-img"
-                    />
-                  )}
-                  <p>다른 기기 화면에 띄우거나 인쇄해 15cm 앞 전면 카메라에 비춰보세요.</p>
+              {tab === 'runes' && (
+                <RuneCollection found={runes} onPick={word => {
+                  setManualInput(word);
+                  setScanError('');
+                  form.current?.scrollIntoView({ block: 'nearest' });
+                }} />
+              )}
+              {cards.length > 0 && (
+                <div className="card-sim-grid">
+                  {cards.map(card => (
+                    <DeckCard key={card.id} card={card} onPlay={play}
+                      onPreview={tab === 'runes' ? undefined : setSelectedQrCard} />
+                  ))}
                 </div>
               )}
             </>
           )}
         </div>
+        {selectedQrCard && <QrPreview card={selectedQrCard} onClose={() => setSelectedQrCard(null)} />}
       </div>
     </RaidDialog>
   );

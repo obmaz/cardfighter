@@ -1,579 +1,202 @@
-import { useCallback, useEffect, useRef, useState, type ChangeEvent } from 'react';
-import jsQR from 'jsqr';
-import {
-  Bot,
-  Camera,
-  CameraOff,
-  ImagePlus,
-  RefreshCw,
-  ScanEye,
-  Sparkles,
-} from 'lucide-react';
+import { useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { Bot, Camera, CameraOff, ImagePlus, RefreshCw, ScanEye, ScanLine } from 'lucide-react';
 import { sfx } from '../audio/sfx';
+import { scanPhoto } from './cardScanner';
+import { useCardCamera } from './useCardCamera';
+import './qrScanner.css';
 
 interface QrVisionScannerProps {
-  onScan: (qrCode: string) => void;
+  onScan: (qrCode: string, handsFree?: boolean) => void;
   onCaptureForAi: (imageDataUrl: string, handsFree?: boolean) => void;
-  onOpenTestDeck: () => void;
   onRequireAiConfig?: () => void;
+  battleHint?: string;
+  scanTip?: string;
   aiConfigured?: boolean;
   aiBusy?: boolean;
   disabled?: boolean;
-  lastScanStatus?: {
-    text: string;
-    isError?: boolean;
-  } | null;
+  lastScanStatus?: { text: string; isError?: boolean } | null;
 }
 
-interface BarcodeDetectorLike {
-  detect(source: CanvasImageSource): Promise<Array<{ rawValue?: string }>>;
-}
-
-declare global {
-  interface Window {
-    BarcodeDetector?: new (options?: { formats?: string[] }) => BarcodeDetectorLike;
-  }
-}
+const AUTO_TEXT = {
+  idle: '카드를 비추고 잠시 멈추세요',
+  detecting: '카드 감지 중',
+  stabilizing: '초점 고정 중',
+  cooldown: '다음 카드 대기 중',
+};
 
 export function QrVisionScanner({
   onScan,
   onCaptureForAi,
-  onOpenTestDeck,
   onRequireAiConfig,
+  battleHint,
+  scanTip,
   aiConfigured = false,
   aiBusy = false,
   disabled = false,
   lastScanStatus,
 }: QrVisionScannerProps) {
-  const videoRef = useRef<HTMLVideoElement | null>(null);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const roiCanvasRef = useRef<HTMLCanvasElement | null>(null);
-  const motionCanvasRef = useRef<HTMLCanvasElement | null>(null);
-  const prevLumaRef = useRef<Uint8Array | null>(null);
-
-  const onScanRef = useRef(onScan);
-  onScanRef.current = onScan;
-
-  const [cameraActive, setCameraActive] = useState(true);
-  const [cameraRetryTick, setCameraRetryTick] = useState(0);
-  const [facingMode, setFacingMode] = useState<'user' | 'environment'>('user');
-  const [cameraError, setCameraError] = useState<string | null>(null);
-  const [motionEnergy, setMotionEnergy] = useState(0);
-  const [scanPulse, setScanPulse] = useState(false);
-  const [lastDecodeMs, setLastDecodeMs] = useState<number | null>(null);
-  const [autoVision, setAutoVision] = useState(false);
-  const [autoPhase, setAutoPhase] = useState<
-    'idle' | 'detecting' | 'stabilizing' | 'cooldown'
-  >('idle');
-
-  const lastScannedRef = useRef<{ code: string; at: number }>({ code: '', at: 0 });
-  const uploadRef = useRef<FileReader | null>(null);
-  const [uploadError, setUploadError] = useState('');
+  const inputRef = useRef<HTMLInputElement>(null);
+  const uploadRef = useRef<AbortController | null>(null);
   const pulseTimer = useRef<number | undefined>(undefined);
-  const pulse = useCallback(() => {
+  const [active, setActive] = useState(true);
+  const [retry, setRetry] = useState(0);
+  const [facingMode, setFacingMode] = useState<'user' | 'environment'>('environment');
+  const [mode, setMode] = useState<'single' | 'continuous' | 'auto'>('single');
+  const [photo, setPhoto] = useState<'idle' | 'choosing' | 'reading'>('idle');
+  const [uploadError, setUploadError] = useState('');
+  const [pulse, setPulse] = useState(false);
+  const [hasScanned, setHasScanned] = useState(false);
+  const blocked = disabled || aiBusy || photo !== 'idle';
+
+  function signalScan() {
+    setUploadError('');
+    setHasScanned(true);
     window.clearTimeout(pulseTimer.current);
-    setScanPulse(true);
-    pulseTimer.current = window.setTimeout(() => setScanPulse(false), 450);
+    setPulse(true);
+    pulseTimer.current = window.setTimeout(() => setPulse(false), 450);
     sfx.playScanBeep();
-  }, []);
-  const motionArmedRef = useRef(false);
-  const stableTimerRef = useRef<number | null>(null);
-  const cooldownTimerRef = useRef<number | null>(null);
-  const lastAutoCaptureRef = useRef(0);
+  }
 
-  const handleDetectedCode = useCallback(
-    (rawValue: string, elapsedMs: number) => {
-      if (disabled) return;
-      const code = rawValue.trim().toUpperCase();
-      if (!code) return;
-
-      const now = performance.now();
-      if (
-        lastScannedRef.current.code === code &&
-        now - lastScannedRef.current.at < 1800
-      ) {
-        return;
-      }
-
-      lastScannedRef.current = { code, at: now };
-      setLastDecodeMs(Math.max(1, Math.round(elapsedMs)));
-      pulse();
-      onScanRef.current(code);
+  const { videoRef, ready, error, held, phase, capture } = useCardCamera({
+    active, retry, facingMode, blocked,
+    autoVision: mode === 'auto' && aiConfigured,
+    onCode(code) {
+      signalScan();
+      onScan(code, mode === 'continuous');
     },
-    [disabled, pulse],
-  );
-
-  const captureFrameForAi = useCallback((handsFree = false) => {
-    const video = videoRef.current;
-    if (!video || video.readyState < 2 || video.videoWidth === 0) return;
-    const canvas = document.createElement('canvas');
-    const maxW = 768;
-    const scale = Math.min(1, maxW / video.videoWidth);
-    canvas.width = Math.round(video.videoWidth * scale);
-    canvas.height = Math.round(video.videoHeight * scale);
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-    const dataUrl = canvas.toDataURL('image/jpeg', 0.86);
-    pulse();
-    onCaptureForAi(dataUrl, handsFree);
-  }, [onCaptureForAi, pulse]);
-
-  const captureFrameRef = useRef(captureFrameForAi);
-  captureFrameRef.current = captureFrameForAi;
+    onCapture(dataUrl, handsFree) {
+      signalScan();
+      onCaptureForAi(dataUrl, handsFree);
+    },
+  });
 
   useEffect(() => {
-    if (!cameraActive) {
-      setMotionEnergy(0);
-      return;
-    }
-
-    let cancelled = false;
-    let stream: MediaStream | null = null;
-    let rafId = 0;
-    let detector: BarcodeDetectorLike | null = null;
-    let isDecoding = false;
-    let lastScanAttempt = 0;
-
-    if (typeof window !== 'undefined' && window.BarcodeDetector) {
-      try {
-        detector = new window.BarcodeDetector({ formats: ['qr_code'] });
-      } catch {
-        detector = null;
-      }
-    }
-
-    const startCamera = async () => {
-      setCameraError(null);
-      if (!navigator.mediaDevices?.getUserMedia) {
-        setCameraError('이 브라우저는 카메라 스트림(HTTPS/localhost)을 지원하지 않습니다.');
-        return;
-      }
-
-      try {
-        stream = await navigator.mediaDevices.getUserMedia({
-          video: {
-            facingMode: { ideal: facingMode },
-            width: { ideal: 1280 },
-            height: { ideal: 720 },
-            frameRate: { ideal: 30 },
-          },
-          audio: false,
-        });
-
-        if (cancelled) {
-          stream.getTracks().forEach((t) => t.stop());
-          return;
-        }
-
-        const video = videoRef.current;
-        if (!video) {
-          stream.getTracks().forEach(track => track.stop());
-          return;
-        }
-        video.srcObject = stream;
-        await video.play();
-        if (cancelled) return;
-
-        const roiCanvas =
-          roiCanvasRef.current ?? (roiCanvasRef.current = document.createElement('canvas'));
-        const motionCanvas =
-          motionCanvasRef.current ??
-          (motionCanvasRef.current = document.createElement('canvas'));
-        motionCanvas.width = 96;
-        motionCanvas.height = 96;
-        const motionCtx = motionCanvas.getContext('2d', { willReadFrequently: true });
-        const roiCtx = roiCanvas.getContext('2d', { willReadFrequently: true });
-
-        const tick = async () => {
-          if (cancelled) return;
-          const now = performance.now();
-
-          if (
-            video.readyState >= 2 &&
-            video.videoWidth > 0 &&
-            video.videoHeight > 0 &&
-            now - lastScanAttempt >= 55 &&
-            !isDecoding
-          ) {
-            lastScanAttempt = now;
-            isDecoding = true;
-
-            try {
-              const vw = video.videoWidth;
-              const vh = video.videoHeight;
-              const cropSize = Math.floor(Math.min(vw, vh) * 0.72);
-              const sx = Math.floor((vw - cropSize) / 2);
-              const sy = Math.floor((vh - cropSize) / 2);
-
-              // Sample motion at a lower resolution than QR decoding to reduce per-frame work.
-              if (motionCtx) {
-                motionCtx.drawImage(video, sx, sy, cropSize, cropSize, 0, 0, 96, 96);
-                const imgData = motionCtx.getImageData(0, 0, 96, 96).data;
-                const luma = new Uint8Array(96 * 96);
-                let diffSum = 0;
-                const prev = prevLumaRef.current;
-                for (let i = 0, p = 0; i < luma.length; i++, p += 4) {
-                  const y = (imgData[p] * 77 + imgData[p + 1] * 150 + imgData[p + 2] * 29) >> 8;
-                  luma[i] = y;
-                  if (prev) {
-                    const delta = Math.abs(y - prev[i]);
-                    if (delta > 18) diffSum += delta;
-                  }
-                }
-                prevLumaRef.current = luma;
-                const normalized = Math.min(1, diffSum / (96 * 96 * 14));
-                setMotionEnergy((prevEnergy) => prevEnergy * 0.65 + normalized * 0.35);
-              }
-
-              if (roiCtx) {
-                const targetSize = 360;
-                if (roiCanvas.width !== targetSize) {
-                  roiCanvas.width = targetSize;
-                  roiCanvas.height = targetSize;
-                }
-                roiCtx.drawImage(
-                  video,
-                  sx,
-                  sy,
-                  cropSize,
-                  cropSize,
-                  0,
-                  0,
-                  targetSize,
-                  targetSize,
-                );
-
-                const t0 = performance.now();
-                let decoded: string | null = null;
-
-                if (detector) {
-                  try {
-                    const results = await detector.detect(roiCanvas);
-                    if (results[0]?.rawValue) {
-                      decoded = results[0].rawValue;
-                    }
-                  } catch {
-                    // Fallback to jsQR below if native detector fails
-                  }
-                }
-
-                if (cancelled) return;
-                if (!decoded) {
-                  const frame = roiCtx.getImageData(0, 0, targetSize, targetSize);
-                  const qr = jsQR(frame.data, targetSize, targetSize, {
-                    inversionAttempts: 'attemptBoth',
-                  });
-                  if (qr?.data) {
-                    decoded = qr.data;
-                  }
-                }
-
-                if (decoded) {
-                  handleDetectedCode(decoded, performance.now() - t0);
-                }
-              }
-            } catch {
-              // A transient unreadable frame can be retried on the next tick.
-            } finally {
-              isDecoding = false;
-            }
-          }
-
-          if (cancelled) return;
-          rafId = window.requestAnimationFrame(() => {
-            void tick();
-          });
-        };
-
-        rafId = window.requestAnimationFrame(() => {
-          void tick();
-        });
-      } catch (err) {
-        stream?.getTracks().forEach(track => track.stop());
-        if (cancelled) return;
-        const msg =
-          err instanceof Error
-            ? err.message
-            : '카메라 권한이 거부되었거나 장치를 찾을 수 없습니다.';
-        setCameraError(msg);
-      }
+    const input = inputRef.current;
+    const cancel = (event: Event) => {
+      event.stopPropagation();
+      setPhoto('idle');
     };
-
-    void startCamera();
-
+    input?.addEventListener('cancel', cancel);
     return () => {
-      cancelled = true;
-      if (rafId) window.cancelAnimationFrame(rafId);
-      if (stream) {
-        stream.getTracks().forEach((t) => t.stop());
-      }
-      prevLumaRef.current = null;
-    };
-  }, [cameraActive, cameraRetryTick, facingMode, handleDetectedCode]);
-
-  // Require motion before waiting for the card to settle so a static scene does not retrigger capture.
-  useEffect(() => {
-    const clearStableTimer = () => {
-      if (stableTimerRef.current !== null) {
-        window.clearTimeout(stableTimerRef.current);
-        stableTimerRef.current = null;
-      }
-    };
-
-    if (!autoVision || !cameraActive || cameraError || !aiConfigured || aiBusy || disabled) {
-      clearStableTimer();
-      motionArmedRef.current = false;
-      setAutoPhase('idle');
-      return;
-    }
-
-    const elapsedSinceLast = performance.now() - lastAutoCaptureRef.current;
-    if (lastAutoCaptureRef.current > 0 && elapsedSinceLast < 4500) {
-      clearStableTimer();
-      motionArmedRef.current = false;
-      setAutoPhase('cooldown');
-      return;
-    }
-
-    if (motionEnergy > 0.14) {
-      motionArmedRef.current = true;
-      clearStableTimer();
-      setAutoPhase('detecting');
-      return;
-    }
-
-    if (motionArmedRef.current && motionEnergy < 0.05) {
-      if (stableTimerRef.current === null) {
-        setAutoPhase('stabilizing');
-        stableTimerRef.current = window.setTimeout(() => {
-          stableTimerRef.current = null;
-          motionArmedRef.current = false;
-          const now = performance.now();
-          if (lastAutoCaptureRef.current > 0 && now - lastAutoCaptureRef.current < 4500) {
-            setAutoPhase('cooldown');
-            return;
-          }
-          lastAutoCaptureRef.current = now;
-          setAutoPhase('cooldown');
-          captureFrameRef.current(true);
-          if (cooldownTimerRef.current !== null) {
-            window.clearTimeout(cooldownTimerRef.current);
-          }
-          cooldownTimerRef.current = window.setTimeout(() => {
-            cooldownTimerRef.current = null;
-            setAutoPhase('idle');
-          }, 4500);
-        }, 900);
-      }
-    } else if (motionEnergy >= 0.05) {
-      clearStableTimer();
-      setAutoPhase(motionArmedRef.current ? 'detecting' : 'idle');
-    }
-  }, [autoVision, cameraActive, cameraError, aiConfigured, aiBusy, disabled, motionEnergy]);
-
-  useEffect(() => {
-    return () => {
+      input?.removeEventListener('cancel', cancel);
       uploadRef.current?.abort();
       window.clearTimeout(pulseTimer.current);
-      if (stableTimerRef.current !== null) window.clearTimeout(stableTimerRef.current);
-      if (cooldownTimerRef.current !== null) window.clearTimeout(cooldownTimerRef.current);
     };
   }, []);
 
-  const motionRingScale = 1 + motionEnergy * 0.14;
-
-  const handleToggleAutoVision = () => {
-    if (!autoVision && !aiConfigured) {
-      onRequireAiConfig?.();
+  const handleFileUpload = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file || disabled || aiBusy) {
+      setPhoto('idle');
       return;
     }
-    setAutoVision((v) => !v);
-  };
-
-  const handleFileUpload = (e: ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
     uploadRef.current?.abort();
-    setUploadError('');
+    const controller = new AbortController();
+    uploadRef.current = controller;
+    const { signal } = controller;
     const reader = new FileReader();
-    uploadRef.current = reader;
-    reader.onerror = () => setUploadError('사진을 열 수 없습니다. 다른 파일을 선택하세요.');
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        sfx.playScanBeep();
-        onCaptureForAi(reader.result);
+    signal.addEventListener('abort', () => reader.abort(), { once: true });
+    setPhoto('reading');
+    setUploadError('');
+    const fail = () => {
+      if (signal.aborted) return;
+      setPhoto('idle');
+      setUploadError('사진을 열 수 없어요. 다른 이미지를 선택해 주세요.');
+    };
+    reader.onerror = fail;
+    reader.onload = async () => {
+      const dataUrl = reader.result;
+      if (typeof dataUrl !== 'string') return fail();
+      let code: string | null;
+      try {
+        code = await scanPhoto(dataUrl, signal);
+      } catch {
+        return fail();
       }
+      if (signal.aborted) return;
+      setPhoto('idle');
+      signalScan();
+      if (code) onScan(code);
+      else onCaptureForAi(dataUrl);
     };
     reader.readAsDataURL(file);
   };
 
-  const autoStatusText =
-    autoPhase === 'stabilizing'
-      ? '초점 고정 중...'
-      : autoPhase === 'detecting'
-        ? '카드 감지됨'
-        : autoPhase === 'cooldown'
-          ? '재인식 대기'
-          : '자동 대기';
+  const live = active && !error;
+  const guidance = !ready ? '카메라 연결 중…'
+    : held ? '카드를 치우거나 다른 QR을 비추세요'
+    : mode === 'auto' ? AUTO_TEXT[phase]
+    : mode === 'continuous' ? '창을 닫지 않고 QR을 연속으로 읽어요'
+    : '중앙에 카드 QR을 맞추면 공격합니다';
+  const status = uploadError || (photo === 'reading' ? '사진에서 QR을 찾고 있어요…'
+    : aiBusy ? 'AI가 카드를 읽고 있어요…'
+    : hasScanned ? lastScanStatus?.text : null);
 
   return (
-    <div className={`qr-scanner-panel ${scanPulse ? 'scan-pulse' : ''}`}>
+    <div className={`qr-scanner-panel card-reader ${pulse ? 'scan-pulse' : ''}`}>
       <div className="qr-viewfinder-box">
-        {cameraActive && !cameraError ? (
-          <>
-            <video
-              ref={videoRef}
-              className={`qr-video ${facingMode === 'user' ? 'mirrored' : ''}`}
-              playsInline
-              muted
-            />
-            <div
-              className={`vision-reticle ${autoVision ? 'reticle-auto' : ''}`}
-              style={{
-                transform: `translate(-50%, -50%) scale(${motionRingScale.toFixed(3)})`,
-                borderColor:
-                  scanPulse
-                    ? '#fbbf24'
-                    : autoPhase === 'stabilizing'
-                      ? '#36d399'
-                      : autoVision || motionEnergy > 0.22
-                        ? '#38bdf8'
-                        : 'rgba(255,255,255,0.42)',
-              }}
-            >
-              <span className="reticle-corner tl" />
-              <span className="reticle-corner tr" />
-              <span className="reticle-corner bl" />
-              <span className="reticle-corner br" />
-              {autoVision && (
-                <span className="reticle-auto-pill">{autoStatusText}</span>
-              )}
-            </div>
-          </>
+        <video ref={videoRef} className={`qr-video ${facingMode === 'user' ? 'mirrored' : ''}`}
+          hidden={!live} playsInline muted />
+        {live ? (
+          <div className="vision-reticle" aria-hidden="true">
+            <span className="reticle-corner tl" /><span className="reticle-corner tr" />
+            <span className="reticle-corner bl" /><span className="reticle-corner br" />
+          </div>
         ) : (
           <div className="camera-fallback">
-            <p className="camera-fallback-msg">
-              {cameraError ?? '카메라가 일시 정지되었습니다.'}
-            </p>
-            <div className="camera-fallback-actions">
-              <button
-                type="button"
-                className="fallback-btn fallback-btn-primary"
-                disabled={disabled || aiBusy}
-                onClick={() => fileInputRef.current?.click()}
-              >
-                <ImagePlus size={14} />
-                사진 업로드
-              </button>
-              <button
-                type="button"
-                className="fallback-btn fallback-btn-accent"
-                onClick={onOpenTestDeck}
-              >
-                <Sparkles size={14} />
-                테스트 덱 열기
-              </button>
-              <button
-                type="button"
-                className="fallback-btn"
-                onClick={() => {
-                  setCameraError(null);
-                  setCameraActive(true);
-                  setCameraRetryTick((n) => n + 1);
-                }}
-              >
-                <Camera size={14} />
-                {cameraError ? '재시도' : '카메라 켜기'}
-              </button>
-            </div>
+            <CameraOff aria-hidden="true" />
+            <p className="camera-fallback-msg">{error ?? '카메라가 일시 정지되었습니다.'}</p>
+            <button type="button" className="fallback-btn" onClick={() => {
+              setActive(true);
+              setRetry(n => n + 1);
+            }}>
+              <Camera size={16} />{error ? '다시 시도' : '카메라 켜기'}
+            </button>
           </div>
         )}
+      </div>
 
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept="image/*"
-          style={{ display: 'none' }}
-          onChange={handleFileUpload}
-        />
+      <div className="reader-info" role="status">
+        {battleHint && <strong>{battleHint}</strong>}
+        {scanTip && (mode !== 'single' || hasScanned) && <span>{scanTip}</span>}
+        {status && <span className={uploadError || lastScanStatus?.isError ? 'status-err' : 'status-ok'}>{status}</span>}
+        {live && !blocked && <span>{guidance}</span>}
+      </div>
 
-        <div className="scanner-overlay-controls">
-          <button
-            type="button"
-            className="scan-primary-btn"
-            disabled={disabled || aiBusy}
-            onClick={() => fileInputRef.current?.click()}
-            title="카드 사진을 업로드해 AI가 읽도록 합니다"
-          >
-            <ImagePlus size={17} />
-            사진으로 스캔
+      <input ref={inputRef} type="file" accept="image/*" hidden onChange={handleFileUpload} />
+      <div className="reader-tools">
+        {live && <div className="reader-modes">
+          <button type="button" className="scan-icon-btn" aria-pressed={mode === 'continuous'}
+            disabled={blocked} onClick={() => setMode(mode === 'continuous' ? 'single' : 'continuous')}>
+            <ScanLine size={16} />연속 QR
           </button>
-          <button
-            type="button"
-            className="scan-primary-btn scan-ai-btn"
-            disabled={disabled || aiBusy || !cameraActive || Boolean(cameraError)}
-            onClick={() => captureFrameForAi()}
-            title="카메라에 비춘 카드를 AI가 직접 읽고 공격"
-          >
-            <Bot size={17} />
-            {aiBusy ? 'AI 분석 중...' : 'AI 카드 인식'}
+          <button type="button" className="scan-icon-btn" aria-pressed={mode === 'auto'}
+            disabled={blocked} onClick={() => {
+              if (mode !== 'auto' && !aiConfigured) return onRequireAiConfig?.();
+              setMode(mode === 'auto' ? 'single' : 'auto');
+            }}>
+            <ScanEye size={16} />자동 AI
           </button>
-          <div className="scan-icon-row">
-            <button
-              type="button"
-              className={`scan-icon-btn ${autoVision ? 'is-on' : ''}`}
-              onClick={handleToggleAutoVision}
-              title="카드가 프레임에 고정되면 자동으로 AI 인식"
-              aria-label="자동 인식"
-            >
-              <ScanEye size={17} />
-            </button>
-            <button
-              type="button"
-              className="scan-icon-btn"
-              onClick={() => {
-                setCameraError(null);
-                setCameraActive(true);
-                setFacingMode(m => m === 'user' ? 'environment' : 'user');
-              }}
-              title="전/후면 카메라 전환"
-              aria-label="카메라 전환"
-            >
-              <RefreshCw size={17} />
-            </button>
-            <button
-              type="button"
-              className="scan-icon-btn"
-              onClick={() => { setCameraError(null); setCameraActive((v) => !v); }}
-              title={cameraActive ? '카메라 끄기' : '카메라 켜기'}
-              aria-label="카메라 켜기/끄기"
-            >
-              {cameraActive ? <CameraOff size={17} /> : <Camera size={17} />}
-            </button>
-            <button
-              type="button"
-              className="scan-icon-btn"
-              onClick={onOpenTestDeck}
-              title="QR 테스트 카드 덱 열기"
-              aria-label="QR 테스트"
-            >
-              <Sparkles size={17} />
-            </button>
-          </div>
-        </div>
-
-        <div className="scanner-overlay-status">
-          {uploadError && <span role="alert">{uploadError}</span>}
-          <span className={lastScanStatus?.isError ? 'status-err' : 'status-ok'}>
-            {lastScanStatus?.text ??
-              (autoVision
-                ? `핸즈프리 자동 인식 활성 (${autoStatusText})`
-                : 'QR 코드가 인식되면 자동으로 공격합니다')}
-          </span>
-          {lastDecodeMs !== null && <span className="decode-ms">{lastDecodeMs}ms</span>}
-        </div>
+          <button type="button" className="scan-icon-btn" aria-label="카메라 전환" title="카메라 전환"
+            onClick={() => setFacingMode(m => m === 'user' ? 'environment' : 'user')}>
+            <RefreshCw size={17} />
+          </button>
+          <button type="button" className="scan-icon-btn" aria-label="카메라 끄기" title="카메라 끄기"
+            onClick={() => setActive(false)}><CameraOff size={17} /></button>
+        </div>}
+        <button type="button" className="scan-primary-btn scan-ai-btn" disabled={blocked}
+          onClick={() => {
+            setPhoto('choosing');
+            inputRef.current?.click();
+          }}>
+          <ImagePlus size={17} />사진으로 스캔
+        </button>
+        {live && <button type="button" className="scan-primary-btn"
+          disabled={blocked || !ready || held} onClick={() => capture()}>
+          <Bot size={17} />AI 카드 인식
+        </button>}
+        <small>일반 QR은 룬이 됩니다. 사진에 QR이 없으면 설정한 비전 모드로 읽어요.</small>
       </div>
     </div>
   );

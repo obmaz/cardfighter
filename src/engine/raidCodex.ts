@@ -52,13 +52,13 @@ export function computeRaidGrade(state: GameState): {
       exhaustCount * 6,
   );
 
-  if (score >= 95) {
+  if (score >= 145) {
     return { rank: 'S', score, label: '완벽한 공명' };
   }
-  if (score >= 75) {
+  if (score >= 120) {
     return { rank: 'A', score, label: '탁월한 토벌' };
   }
-  if (score >= 55) {
+  if (score >= 95) {
     return { rank: 'B', score, label: '치열한 승리' };
   }
   return { rank: 'C', score, label: '아슬아슬한 결착' };

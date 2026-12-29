@@ -514,6 +514,8 @@ describe('Kinfire Delve QR Boss Raid Combat Engine', () => {
   it('staggers boss on 2 reactions in a round OR breaking all 3 shields, nullifying counter and boosting HP dmg by 1.25x', () => {
     // Path A: 2 Elemental Reactions in one round (even with shields remaining)
     let stateA = createInitialGameState('vainglory_core', 'khor', 'asha', 'vision_amplifier');
+    stateA.boss.weaknessColor = 'red'; // earns a fourth action
+    stateA.boss.shields.red += 2;
     stateA = scanCard(stateA, 'KD_KHOR_R06', undefined, zeroDiceRng).state; // primes red
     stateA = scanCard(stateA, 'KD_KHOR_B01', undefined, zeroDiceRng).state; // Reaction 1 (Melt)
     expect(stateA.boss.roundReactions).toBe(1);
@@ -525,12 +527,6 @@ describe('Kinfire Delve QR Boss Raid Combat Engine', () => {
     expect(stateA.boss.staggered).toBe(true);
     expect(stateA.boss.staggerCount).toBe(1);
     expect(stateA.effectQueue.some((e) => e.kind === 'boss_stagger')).toBe(true);
-
-    // While staggered, incoming HP damage gets 1.25x bonus + shatter_echo (+3):
-    // KD_ASHA_R02 chains as boostValue 3 + 3 (shatter_echo) = 6; unstable + staggered = ceil(6 * 1.5 * 1.25) = 12
-    const hpBeforeStaggerHit = stateA.boss.hp;
-    stateA = scanCard(stateA, 'KD_ASHA_R02', undefined, zeroDiceRng).state;
-    expect(hpBeforeStaggerHit - stateA.boss.hp).toBe(12);
 
     // Counterattack is nullified (estimateBossCounter returns net 0; resolveBossCounterPhase deals 0)
     expect(estimateBossCounter(stateA.boss, 0)).toEqual({
@@ -552,6 +548,7 @@ describe('Kinfire Delve QR Boss Raid Combat Engine', () => {
 
     // Path B: Breaking all 3 shields in a round (with < 2 reactions)
     let stateB = createInitialGameState('vainglory_core', 'khor', 'asha', 'vision_amplifier');
+    stateB.boss.weaknessColor = 'red';
     stateB = scanCard(stateB, 'KD_KHOR_R01', undefined, zeroDiceRng).state; // red -> 0, primes red
     stateB = scanCard(stateB, 'KD_ASHA_G08', undefined, zeroDiceRng).state; // green -> 0 (Reaction 1 Shatter)
     expect(stateB.boss.staggered).toBe(false);
@@ -559,6 +556,10 @@ describe('Kinfire Delve QR Boss Raid Combat Engine', () => {
     expect(stateB.boss.shields).toEqual({ red: 0, green: 0, blue: 0 });
     expect(stateB.boss.staggered).toBe(true);
     expect(stateB.boss.staggerCount).toBe(1);
+    // The extra card hits an unstable, staggered target: ceil(3 × 1.5 × 1.25).
+    const hpBeforeStaggerHit = stateB.boss.hp;
+    stateB = scanCard(stateB, 'KD_ASHA_B01', undefined, zeroDiceRng).state;
+    expect(hpBeforeStaggerHit - stateB.boss.hp).toBe(6);
   });
 
   it('tracks RaidStats, computes S/A/B/C RaidRank grades, and handles codex safely', () => {
@@ -590,11 +591,11 @@ describe('Kinfire Delve QR Boss Raid Combat Engine', () => {
     expect(computeRaidGrade(state).rank).toBe('C');
     expect(computeRaidGrade(state).label).toBe('토벌 실패');
 
-    // Victory grade S (>=95): round 1 (max 8 -> +56), teamHp 10 (+30), base 50, reaction (+5), stagger (+10)
+    // Victory grade S (>=145): round 1 (max 8 -> +56), teamHp 10 (+30), base 50, reaction (+5), stagger (+10)
     const victoryState = { ...state, phase: 'victory' as const };
     const gradeS = computeRaidGrade(victoryState);
     expect(gradeS.rank).toBe('S');
-    expect(gradeS.score).toBeGreaterThanOrEqual(95);
+    expect(gradeS.score).toBeGreaterThanOrEqual(145);
 
     // Grade B/C check on late victory with low HP & exhaustions
     const hardWinState = {
@@ -720,6 +721,8 @@ describe('Kinfire Delve QR Boss Raid Combat Engine', () => {
   it('creates, consumes, replaces, and resets Elemental Field Echoes (melt_echo, chrono_echo, shatter_echo)', () => {
     // 1. melt_echo (+2 attack)
     let state = createInitialGameState('vainglory_core', 'khor', 'roland', 'vision_amplifier');
+    state.boss.weaknessColor = 'red';
+    state.boss.shields.red += 4; // compensate for two +2 weakness bonuses
     state = scanCard(state, 'KD_KHOR_R06', undefined, zeroDiceRng).state; // prime red
     state = scanCard(state, 'KD_KHOR_B01', undefined, zeroDiceRng).state; // Melt -> melt_echo
     expect(state.fieldEcho?.kind).toBe('melt_echo');
@@ -885,8 +888,8 @@ describe('Kinfire Delve QR Boss Raid Combat Engine', () => {
     const base = createInitialGameState('vainglory_core', 'khor', 'asha');
     expect(getTacticalHint(base)).toContain('콤보 체인');
 
-    expect(getTacticalHint({ ...base, phase: 'boss_counter' })).toContain('[정비로]');
-    expect(getTacticalHint({ ...base, phase: 'maintenance', round: 1 })).toContain('[2R]');
+    expect(getTacticalHint({ ...base, phase: 'boss_counter' })).toContain('[2라운드]');
+    expect(getTacticalHint({ ...base, phase: 'maintenance', round: 1 })).toContain('[2라운드]');
     expect(getTacticalHint({ ...base, phase: 'maintenance', round: base.maxRounds })).toContain('[결과]');
     expect(getTacticalHint({ ...base, phase: 'victory' })).toContain('종료');
 
