@@ -1,12 +1,13 @@
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import { Dices, Eye, ScanLine, Shield, Sparkles, Swords } from 'lucide-react';
 import { battleTip, COLOR_NAMES, ELEMENTS, quickCard, upcomingWeakness } from '../engine/battleHand';
-import { turnProgress } from '../engine/turnPath';
+import type { turnProgress } from '../engine/turnPath';
 import { CardForecast } from './CardForecast';
 import type { GameState } from '../types/game';
 
 interface HandProps {
   game: GameState;
+  turn: ReturnType<typeof turnProgress>;
   busy: boolean;
   onScan: () => void;
   onPlay: (id: string) => void;
@@ -43,12 +44,21 @@ function Finishers({ game, onPlay, onSynergy }: Pick<HandProps, 'game' | 'onPlay
   );
 }
 
-export function BattleHand({ game, busy, onScan, onPlay, onSynergy }: HandProps) {
-  const [forecast, setForecast] = useState(false);
-  const turn = turnProgress(game);
+function Preview({ game, busy, onPlay }: Pick<HandProps, 'game' | 'busy' | 'onPlay'>) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" className="raid-preview" disabled={busy} onClick={() => setOpen(true)}
+        aria-keyshortcuts="P" aria-haspopup="dialog" title="피해 예측 (P)"><Eye size={15} />피해 예측</button>
+      {open && !busy && <CardForecast game={game} onPlay={id => { setOpen(false); onPlay(id); }} onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
+export const BattleHand = memo(function BattleHand({ game, turn, busy, onScan, onPlay, onSynergy }: HandProps) {
   const ready = game.phase === 'coop_turn';
   const canScan = ready && (turn.remaining > 0 || game.players.some(p => p.lanternCharged));
-  const weakness = upcomingWeakness(game);
+  const weakness = upcomingWeakness(game, turn);
   return (
     <section className="battle-hand" aria-label="카드 선택">
       <div className="raid-guide" aria-live="polite">
@@ -59,13 +69,10 @@ export function BattleHand({ game, busy, onScan, onPlay, onSynergy }: HandProps)
             ))}
           </span>
           <strong>{ready ? `남은 카드 ${turn.remaining}장` : '반격 결과'}</strong>
-          {ready && !!turn.remaining && <button type="button" className="raid-preview" disabled={busy}
-            onClick={() => setForecast(true)} aria-keyshortcuts="P" aria-haspopup="dialog" title="피해 예측 (P)"><Eye size={15} />피해 예측</button>}
+          {ready && !!turn.remaining && <Preview game={game} busy={busy} onPlay={onPlay} />}
         </div>
-        <span>{busy ? '카드 분석 중…' : battleTip(game)}</span>
+        <span>{busy ? '카드 분석 중…' : battleTip(game, turn)}</span>
       </div>
-      {forecast && ready && !busy && !!turn.remaining &&
-        <CardForecast game={game} onPlay={id => { setForecast(false); onPlay(id); }} onClose={() => setForecast(false)} />}
       <div className="raid-fan" key={game.round}>
         {weakness ? (
           <div className="raid-card raid-weakness" data-color={weakness}>
@@ -104,4 +111,4 @@ export function BattleHand({ game, busy, onScan, onPlay, onSynergy }: HandProps)
       </div>
     </section>
   );
-}
+});

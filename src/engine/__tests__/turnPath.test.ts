@@ -73,6 +73,8 @@ it('grants at most one extra action for a triple chain, a weakness opener or bot
     const initial = createInitialGameState();
     initial.boss.weaknessColor = weak;
     let game = ['KD_KHOR_R01', 'KD_ASHA_R01', 'KD_ASHA_R02'].reduce(hit, initial);
+    expect(game.logs.map(log => log.earnedBonus)).toEqual(weak
+      ? [undefined, undefined, '약점 선공'] : ['트리플 체인', undefined, undefined]);
     expect(turnProgress(game)).toMatchObject({ node: 'bonus', limit: 4, remaining: 1 });
     game = hit(game, 'KD_KHOR_B01');
     expect(turnProgress(game).node).toBe('spent');

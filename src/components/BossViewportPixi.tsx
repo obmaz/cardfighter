@@ -1,7 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   Application,
-  Assets,
   Container,
   Graphics,
   Sprite,
@@ -17,6 +16,7 @@ import type {
   DiceRollSummary,
   TemporalStance,
 } from '../types/game';
+import { DIALOG_CHANGE, isBattleCovered } from './RaidDialog';
 import { sfx } from '../audio/sfx';
 
 interface BossViewportPixiProps {
@@ -64,7 +64,6 @@ const DICE_COLOR_BADGE: Record<string, { label: string; cls: string }> = {
   blank: { label: '공백', cls: 'die-blank' },
 };
 
-
 function getReactionHues(ev: CombatEffectEvent): [number, number] {
   if (ev.label.includes('융해')) return [COLOR_HEX.red, COLOR_HEX.blue];
   if (ev.label.includes('균열')) return [COLOR_HEX.blue, COLOR_HEX.green];
@@ -72,27 +71,17 @@ function getReactionHues(ev: CombatEffectEvent): [number, number] {
   return [COLOR_HEX[ev.color] ?? 0xffffff, COLOR_HEX.lantern];
 }
 
-async function tryLoadTexture(url: string): Promise<Texture | null> {
-  try {
-    const tex = await Assets.load<Texture>(url);
-    return tex ?? null;
-  } catch {
-    return null;
-  }
-}
-
-export function BossViewportPixi({
+export const BossViewportPixi = memo(function BossViewportPixi({
   boss,
   effectQueue,
   lastDiceRoll,
 }: BossViewportPixiProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const bossRef = useRef<BossState>(boss);
-  bossRef.current = boss;
+  const wake = useRef<(() => void) | null>(null);
 
   const previousQueue = useRef<CombatEffectEvent[]>([]);
   const [rendererFailed, setRendererFailed] = useState(false);
-  const [artReady, setArtReady] = useState(false);
   const pendingEventsRef = useRef<CombatEffectEvent[]>([]);
   const clearImpact = useRef(false);
   const prevStanceRef = useRef<{ bossId: BossId; stance: TemporalStance | null }>({
@@ -100,8 +89,12 @@ export function BossViewportPixi({
     stance: boss.temporalStance,
   });
 
+  useLayoutEffect(() => {
+    bossRef.current = boss;
+    wake.current?.();
+  }, [boss, effectQueue]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const previous = previousQueue.current;
     previousQueue.current = effectQueue;
     const last = effectQueue.at(-1);
@@ -115,7 +108,8 @@ export function BossViewportPixi({
     const index = cursor ? effectQueue.indexOf(cursor) : -1;
     if (index < 0) pendingEventsRef.current = [];
     const fresh = effectQueue.slice(index + 1);
-    if (!rendererFailed) pendingEventsRef.current.push(...fresh);
+    // Several scans can arrive while the camera covers the arena.
+    if (!rendererFailed && fresh.length) pendingEventsRef.current = fresh;
     fresh.forEach(ev => sfx.playEffect(ev));
   }, [effectQueue, rendererFailed]);
 
@@ -132,7 +126,6 @@ export function BossViewportPixi({
     prevStanceRef.current = { bossId: boss.id, stance: boss.temporalStance };
   }, [boss.id, boss.temporalStance]);
 
-
   useEffect(() => {
     const host = hostRef.current;
     if (!host) return;
@@ -140,6 +133,8 @@ export function BossViewportPixi({
     let destroyed = false;
     let initialized = false;
     const app = new Application();
+    const listeners = new AbortController();
+    const textures: Texture[] = [];
 
     const particles: Particle[] = [];
     const slashes: SlashFx[] = [];
@@ -154,6 +149,7 @@ export function BossViewportPixi({
 
     const initPixi = async () => {
       await app.init({
+        autoStart: false,
         backgroundAlpha: 0,
         antialias: true,
         resolution: Math.min(window.devicePixelRatio || 1, 2),
@@ -177,28 +173,38 @@ export function BossViewportPixi({
       const backdropLayer = new Container();
       const bgLayer = new Graphics();
       const bossLayer = new Container();
-      const phase2Aura = new Graphics();
+      const phase2Aura = new Graphics().circle(0, 0, 96).stroke({ width: 3, color: 0xffffff });
+      const phase2Glow = new Graphics().circle(0, 0, 86).fill({ color: 0xffffff, alpha: 0.1 });
       const gearOuter = new Graphics();
       const gearInner = new Graphics();
+      const orbs = Array.from({ length: 3 }, () => new Graphics());
       const bossBody = new Graphics();
+      const corePulse = new Graphics();
       const bossArtHolder = new Container();
       const bossFlashOverlay = new Graphics();
       bossFlashOverlay.circle(0, 0, 108).fill({ color: 0xffffff, alpha: 0.68 });
       bossFlashOverlay.visible = false;
       const barrierGfx = new Graphics();
-      const staggerRingGfx = new Graphics();
+      const staggerRingGfx = new Graphics().ellipse(0, -56, 36, 10)
+        .stroke({ width: 2.5, color: 0xfbbf24, alpha: 0.9 });
+      const stars = Array.from({ length: 3 }, () => new Graphics()
+        .circle(0, 0, 4).fill({ color: 0xfef08a, alpha: 0.98 }));
       const fxLayer = new Container();
       const labelLayer = new Container();
 
       bossLayer.addChild(
         phase2Aura,
+        phase2Glow,
         gearOuter,
         gearInner,
+        ...orbs,
         bossBody,
+        corePulse,
         bossArtHolder,
         bossFlashOverlay,
         barrierGfx,
         staggerRingGfx,
+        ...stars,
       );
       world.addChild(backdropLayer, bgLayer, bossLayer, fxLayer, labelLayer);
       app.stage.addChild(world);
@@ -208,24 +214,35 @@ export function BossViewportPixi({
       let activeSpriteBossId: BossId | null = null;
       let activeBossSprite: Sprite | null = null;
 
-      void Promise.all([
-        tryLoadTexture('./assets/arena_bg.jpg?v=gothic3'),
-        tryLoadTexture('./assets/vainglory_core.png?v=gothic3'),
-        tryLoadTexture('./assets/kalos_prime.png?v=gothic3'),
-        tryLoadTexture('./assets/chronos_wyrm.png?v=gothic3'),
-      ]).then(([bgTex, vainTex, kalosTex, chronoTex]) => {
-        if (destroyed) return;
-        if (bgTex) {
-          arenaBgSprite = new Sprite(bgTex);
-          arenaBgSprite.anchor.set(0.5);
-          arenaBgSprite.alpha = 0.9;
-          arenaBgSprite.tint = 0xffffff;
-          backdropLayer.addChild(arenaBgSprite);
+      let lastBoss: BossState | null = null;
+      let lastFlash = false;
+      let lastWidth = 0;
+      let lastHeight = 0;
+      const requested = new Set<BossId>();
+
+      // Use the browser's image cache shared with CSS. Only this viewport owns
+      // the resulting Pixi textures, so they can be released on unmount.
+      const loadArt = async (url: string, apply: (texture: Texture) => void) => {
+        const image = new Image();
+        image.src = url;
+        try {
+          await image.decode();
+        } catch {
+          return; // Keep the vector fallback.
         }
-        if (vainTex) bossTextures.vainglory_core = vainTex;
-        if (kalosTex) bossTextures.kalos_prime = kalosTex;
-        if (chronoTex) bossTextures.chronos_wyrm = chronoTex;
-        setArtReady(true);
+        if (destroyed) return;
+        const texture = Texture.from(image, true);
+        textures.push(texture);
+        apply(texture);
+        lastBoss = null;
+        wake.current?.();
+      };
+
+      void loadArt('./assets/arena_bg.jpg', texture => {
+        arenaBgSprite = new Sprite(texture);
+        arenaBgSprite.anchor.set(0.5);
+        arenaBgSprite.alpha = 0.9;
+        backdropLayer.addChild(arenaBgSprite);
       });
 
       const spawnParticles = (
@@ -380,13 +397,66 @@ export function BossViewportPixi({
         });
       };
 
+      const animateBoss = (cx: number, cy: number, b: BossState) => {
+        const isPhase2 = b.phase === 2;
+        const time = elapsed * (isPhase2 ? 1.85 : 1);
+        bossLayer.x = bossRecoil && !reducedMotion.matches ? cx + (Math.random() - 0.5) * bossRecoil * 12 : cx;
+        bossLayer.y = cy + (b.staggered ? 6 : Math.sin(elapsed * (isPhase2 ? 3.8 : 2.4)) * 5);
+        if (b.id === 'vainglory_core') {
+          gearOuter.rotation = time * (b.isOverheated ? 1.1 : 0.4);
+          gearInner.rotation = -time * 0.65;
+        } else if (b.id === 'chronos_wyrm') {
+          const direction = b.temporalStance === 'rewind' ? -1 : 1;
+          gearOuter.rotation = time * 0.55 * direction;
+          gearInner.rotation = -time * 0.9 * direction;
+        } else {
+          gearOuter.rotation = gearInner.rotation = 0;
+          barrierGfx.rotation = time * 0.25;
+          for (let i = 0; i < orbs.length; i++) {
+            const a = time * 0.9 + (i * Math.PI * 2) / orbs.length;
+            orbs[i].position.set(Math.cos(a) * 114, Math.sin(a) * 86);
+          }
+        }
+        if (b.staggered) {
+          for (let i = 0; i < stars.length; i++) {
+            const a = elapsed * 3.8 + (i * Math.PI * 2) / stars.length;
+            stars[i].position.set(Math.cos(a) * 36, -56 + Math.sin(a) * 10);
+          }
+        }
+        if (isPhase2) {
+          const pulse = Math.sin(elapsed * 6);
+          phase2Aura.scale.set(1 + pulse * 6 / 96);
+          phase2Glow.scale.set(1 + pulse * 6 / 86);
+          phase2Aura.alpha = 0.55 + pulse * 0.2;
+        }
+        if (activeBossSprite) {
+          activeBossSprite.alpha = flashTimer > 0 ? 0.65 + 0.35 * Math.abs(Math.sin(flashTimer * 50)) : 1;
+        } else if (b.id !== 'kalos_prime') {
+          corePulse.scale.set(b.id === 'vainglory_core' ? 1 + Math.sin(elapsed * 5) / 8 : 1 + Math.sin(elapsed * 4) / 6);
+        }
+        bossFlashOverlay.visible = flashTimer > 0 && !activeBossSprite;
+      };
+
+      // Keep geometry until a boss snapshot, display size or texture changes.
       const drawBoss = (w: number, h: number, b: BossState) => {
+        const flash = !activeBossSprite && flashTimer > 0;
+        if (lastBoss === b && w === lastWidth && h === lastHeight && flash === lastFlash) return;
+        lastBoss = b;
+        lastWidth = w;
+        lastHeight = h;
+        lastFlash = flash;
+
         const cx = w * 0.5;
         const cy = h * (w > h ? 0.424 : 0.40);
-
         const bossScale = Math.min(w / 202, h / (h < 540 ? 480 : 430));
         const isPhase2 = b.phase === 2;
-        const speedMult = isPhase2 ? 1.85 : 1;
+        staggerRingGfx.visible = b.staggered;
+        for (const star of stars) star.visible = b.staggered;
+        phase2Aura.visible = phase2Glow.visible = isPhase2;
+        if (isPhase2) {
+          phase2Aura.tint = phase2Glow.tint =
+            b.id === 'kalos_prime' ? 0xc084fc : b.id === 'chronos_wyrm' ? 0x38bdf8 : 0xff4d4f;
+        }
 
         if (arenaBgSprite) {
           const texW = arenaBgSprite.texture.width || 1;
@@ -431,10 +501,7 @@ export function BossViewportPixi({
                 ? 0xbae6fd
                 : 0xffd1c1
             : 0xffffff;
-          activeBossSprite.alpha =
-            flashTimer > 0 ? 0.65 + 0.35 * Math.abs(Math.sin(flashTimer * 50)) : 1;
         }
-        bossFlashOverlay.visible = flashTimer > 0 && !hasSprite;
 
         bgLayer.clear();
         const auraHex = isPhase2
@@ -470,48 +537,12 @@ export function BossViewportPixi({
           alpha: isPhase2 ? 0.36 : 0.22,
         });
 
-        bossLayer.x = reducedMotion.matches ? cx : cx + (Math.random() - 0.5) * bossRecoil * 12;
-        bossLayer.y =
-          cy +
-          (b.staggered ? 6 : Math.sin(elapsed * (isPhase2 ? 3.8 : 2.4)) * 5);
-
-        phase2Aura.clear();
         gearOuter.clear();
         gearInner.clear();
         bossBody.clear();
+        corePulse.clear();
         barrierGfx.clear();
-        staggerRingGfx.clear();
-
-        if (b.staggered) {
-          staggerRingGfx
-            .ellipse(0, -56, 36, 10)
-            .stroke({ width: 2.5, color: 0xfbbf24, alpha: 0.9 });
-          for (let i = 0; i < 3; i++) {
-            const a = elapsed * 3.8 + (i * Math.PI * 2) / 3;
-            const sx = Math.cos(a) * 36;
-            const sy = -56 + Math.sin(a) * 10;
-            staggerRingGfx.circle(sx, sy, 4).fill({ color: 0xfef08a, alpha: 0.98 });
-          }
-        }
-
-        if (isPhase2) {
-          const pulseR = 96 + Math.sin(elapsed * 6) * 6;
-          const p2Color =
-            b.id === 'kalos_prime'
-              ? 0xc084fc
-              : b.id === 'chronos_wyrm'
-                ? 0x38bdf8
-                : 0xff4d4f;
-          phase2Aura.circle(0, 0, pulseR).stroke({
-            width: 3,
-            color: p2Color,
-            alpha: 0.55 + Math.sin(elapsed * 6) * 0.2,
-          });
-          phase2Aura.circle(0, 0, pulseR - 10).fill({
-            color: p2Color,
-            alpha: 0.1,
-          });
-        }
+        for (const orb of orbs) orb.visible = b.id === 'kalos_prime';
 
         if (b.id === 'vainglory_core') {
           const teeth = 12;
@@ -532,7 +563,6 @@ export function BossViewportPixi({
             color: isPhase2 ? 0xff4d4f : 0xf59e0b,
             alpha: 0.42,
           });
-          gearOuter.rotation = elapsed * (b.isOverheated ? 1.1 : 0.4) * speedMult;
 
           gearInner.circle(0, 0, 102).stroke({
             width: 2,
@@ -545,7 +575,6 @@ export function BossViewportPixi({
               .circle(Math.cos(a) * 102, Math.sin(a) * 102, 3.5)
               .fill({ color: 0xfef3c7, alpha: 0.6 });
           }
-          gearInner.rotation = -elapsed * 0.65 * speedMult;
 
           if (!hasSprite) {
             const coreColor =
@@ -567,14 +596,13 @@ export function BossViewportPixi({
               .fill({ color: 0x1e293b, alpha: 0.96 })
               .stroke({ width: 3, color: coreColor });
 
-            bossBody
-              .circle(0, 0, 16 + Math.sin(elapsed * 5) * 2)
+            corePulse
+              .circle(0, 0, 16)
               .fill({ color: coreColor, alpha: 0.9 });
-            bossBody.circle(0, 0, 7).fill({ color: 0xffffff, alpha: 0.95 });
+            corePulse.circle(0, 0, 7).fill({ color: 0xffffff, alpha: 0.95 });
           }
         } else if (b.id === 'chronos_wyrm') {
           // Chronos Wyrm: Concentric golden-cyan time rings + hourglass core
-          const dir = b.temporalStance === 'rewind' ? -1 : 1;
           const primaryRing = b.temporalStance === 'rewind' ? 0x38bdf8 : 0xfbbf24;
           const secondaryRing = b.temporalStance === 'rewind' ? 0xfbbf24 : 0x38bdf8;
 
@@ -591,7 +619,6 @@ export function BossViewportPixi({
               .lineTo(Math.cos(a) * 122, Math.sin(a) * 122)
               .stroke({ width: i % 3 === 0 ? 2.5 : 1.2, color: primaryRing, alpha: 0.5 });
           }
-          gearOuter.rotation = elapsed * 0.55 * dir * speedMult;
 
           gearInner.circle(0, 0, 102).stroke({
             width: 2,
@@ -604,7 +631,6 @@ export function BossViewportPixi({
               .circle(Math.cos(a) * 102, Math.sin(a) * 102, 4)
               .fill({ color: secondaryRing, alpha: 0.65 });
           }
-          gearInner.rotation = -elapsed * 0.9 * dir * speedMult;
 
           if (!hasSprite) {
             const coreHue = flashTimer > 0 ? 0xffffff : primaryRing;
@@ -619,7 +645,7 @@ export function BossViewportPixi({
               .closePath()
               .fill({ color: 0x0f172a, alpha: 0.96 })
               .stroke({ width: 3, color: coreHue });
-            bossBody.circle(0, 0, 9 + Math.sin(elapsed * 4) * 1.5).fill({
+            corePulse.circle(0, 0, 9).fill({
               color: secondaryRing,
               alpha: 0.95,
             });
@@ -631,14 +657,10 @@ export function BossViewportPixi({
             color: isPhase2 ? 0xe879f9 : 0x8b5cf6,
             alpha: 0.38,
           });
-          for (let i = 0; i < 3; i++) {
-            const a = elapsed * 0.9 * speedMult + (i * Math.PI * 2) / 3;
-            const ox = Math.cos(a) * 114;
-            const oy = Math.sin(a) * 86;
-            const isFilled = i < b.voidGauge;
-            gearOuter
-              .circle(ox, oy, 8)
-              .fill({ color: isFilled ? 0xe879f9 : 0x1e1b4b, alpha: 0.88 })
+          for (const [i, orb] of orbs.entries()) {
+            orb.clear()
+              .circle(0, 0, 8)
+              .fill({ color: i < b.voidGauge ? 0xe879f9 : 0x1e1b4b, alpha: 0.88 })
               .stroke({ width: 2, color: 0x38bdf8, alpha: 0.85 });
           }
 
@@ -662,8 +684,8 @@ export function BossViewportPixi({
 
           if (b.invulnerable) {
             for (let i = 0; i < 6; i++) {
-              const a1 = (i / 6) * Math.PI * 2 + elapsed * 0.25 * speedMult;
-              const a2 = ((i + 1) / 6) * Math.PI * 2 + elapsed * 0.25 * speedMult;
+              const a1 = (i / 6) * Math.PI * 2;
+              const a2 = ((i + 1) / 6) * Math.PI * 2;
               barrierGfx
                 .moveTo(Math.cos(a1) * 96, Math.sin(a1) * 96)
                 .lineTo(Math.cos(a2) * 96, Math.sin(a2) * 96)
@@ -716,8 +738,7 @@ export function BossViewportPixi({
           }
         }
         if (reducedMotion.matches) pending.length = 0;
-        while (pendingEventsRef.current.length > 0) {
-          const ev = pendingEventsRef.current.shift()!;
+        for (const ev of pending) {
           const hex = COLOR_HEX[ev.color] ?? 0xffffff;
           if (ev.kind === 'card_hit' || ev.kind === 'boost_chain') {
             shakeTimer = 0.2;
@@ -800,6 +821,8 @@ export function BossViewportPixi({
           }
         }
 
+        pending.length = 0;
+
         if (shakeTimer > 0 && !reducedMotion.matches) {
           shakeTimer = Math.max(0, shakeTimer - dt);
           world.x = (Math.random() - 0.5) * shakeStrength * 2;
@@ -813,6 +836,7 @@ export function BossViewportPixi({
         bossRecoil = Math.max(0, bossRecoil - dt * 5);
 
         drawBoss(w, h, bossRef.current);
+        animateBoss(cx, cy, bossRef.current);
 
         for (let i = particles.length - 1; i >= 0; i--) {
           const p = particles[i];
@@ -851,27 +875,57 @@ export function BossViewportPixi({
             floaters.splice(i, 1);
           }
         }
+        if (reducedMotion.matches && !floaters.length && !particles.length && !slashes.length) {
+          app.stop();
+        }
       });
+
+      const sync = () => {
+        if (document.hidden || isBattleCovered()) {
+          app.stop();
+          clearImpact.current = true;
+          return;
+        }
+        const { id } = bossRef.current;
+        if (!requested.has(id)) {
+          requested.add(id);
+          void loadArt(`./assets/${id}.png`, texture => { bossTextures[id] = texture; });
+        }
+        app.start();
+      };
+      wake.current = sync;
+      const options = { signal: listeners.signal };
+      document.addEventListener(DIALOG_CHANGE, sync, options);
+      document.addEventListener('visibilitychange', sync, options);
+      reducedMotion.addEventListener('change', sync, options);
+      app.renderer.on('resize', sync);
+      sync();
     };
 
-    void initPixi().catch(() => {
-      if (!destroyed) {
-        pendingEventsRef.current = [];
-        setRendererFailed(true);
-      }
+    queueMicrotask(() => {
+      if (destroyed) return;
+      void initPixi().catch(() => {
+        if (!destroyed) {
+          pendingEventsRef.current = [];
+          setRendererFailed(true);
+        }
+      });
     });
 
     return () => {
       destroyed = true;
+      listeners.abort();
+      if (wake.current) app.renderer.off('resize', wake.current);
+      wake.current = null;
       if (initialized) app.destroy(true, { children: true });
+      textures.forEach(texture => texture.destroy(true));
     };
   }, []);
-
 
   return (
     <div className={`boss-viewport ${boss.phase === 2 ? 'viewport-phase2' : ''}`}>
       <div ref={hostRef} className="boss-pixi-canvas" />
-      {(rendererFailed || !artReady) && <img className="boss-fallback-art" src={`./assets/${boss.id}.png`} alt={boss.name} />}
+      {rendererFailed && <img className="boss-fallback-art" src={`./assets/${boss.id}.png`} alt={boss.name} />}
 
       {lastDiceRoll && (
         <div key={`dice-${lastDiceRoll.id}`} className="dice-tray-overlay">
@@ -890,4 +944,4 @@ export function BossViewportPixi({
       )}
     </div>
   );
-}
+});

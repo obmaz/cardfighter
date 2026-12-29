@@ -1,5 +1,6 @@
-import { expect, it } from 'vitest';
-import { forecastCard, hitSummary, quickCard, upcomingWeakness } from '../battleHand';
+import { expect, it, vi } from 'vitest';
+import { ELEMENTS, forecastCard, hitSummary, quickCard, upcomingWeakness } from '../battleHand';
+import * as engine from '../combatEngine';
 import { createInitialGameState, resolveBossCounterPhase, scanCard, startNextRound } from '../combatEngine';
 
 it('splits shield and health before awakening, even when shields regenerate', () => {
@@ -29,6 +30,17 @@ it('forecasts every possible die bonus without changing the actual hand or dice'
   expect(forecastCard(game, 'red')).toMatchObject({ body: '1–2', effect: '처치 가능', danger: true });
   game.boss.hp = 1;
   expect(forecastCard(game, 'red')).toMatchObject({ counter: '0', effect: '확정 처치', danger: false });
+});
+
+it('prepares each hand slot only once across all forecast rolls', () => {
+  const game = createInitialGameState();
+  const prepare = vi.spyOn(engine, 'prepareScan');
+  try {
+    for (const color of ELEMENTS) forecastCard(game, color);
+    expect(prepare).toHaveBeenCalledTimes(ELEMENTS.length);
+  } finally {
+    prepare.mockRestore();
+  }
 });
 
 it('includes awakening penalties when only some rolls cross the phase threshold', () => {

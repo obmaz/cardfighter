@@ -1,9 +1,9 @@
-import { useLayoutEffect, useRef } from 'react';
+import { memo, useLayoutEffect, useRef } from 'react';
 import { BookOpen, ChevronRight, Gem, HelpCircle, Layers, Redo2, Shield, Sparkles, Swords, Undo2, Volume2, VolumeX } from 'lucide-react';
-import { getScaledBossStats, GAUNTLET_ORDER } from '../data/bosses';
-import { estimateBossCounter, getPhaseAdvanceLabel, SYNERGY_BUTTON_LABEL } from '../engine/combatEngine';
+import { GAUNTLET_ORDER } from '../data/bosses';
+import { getPhaseAdvanceLabel, SYNERGY_BUTTON_LABEL } from '../engine/combatEngine';
 import { COLOR_NAMES, ELEMENTS } from '../engine/battleHand';
-import { turnProgress } from '../engine/turnPath';
+import type { turnProgress } from '../engine/turnPath';
 import { BossViewportPixi } from './BossViewportPixi';
 import { GearEmblem, HourglassIcon, RubyHeart, ShieldCrest } from './FantasyIcons';
 import { BattleHand } from './BattleHand';
@@ -11,6 +11,9 @@ import type { GameState } from '../types/game';
 
 interface BattleProps {
   game: GameState;
+  turn: ReturnType<typeof turnProgress>;
+  counterDamage: number;
+  phaseThreshold: number;
   status: { text: string; isError?: boolean; discovery?: boolean; impactId?: number } | null;
   canUndo: boolean;
   canRedo: boolean;
@@ -29,16 +32,15 @@ interface BattleProps {
   onAdvance: () => void;
 }
 
-function BossHealth({ game, onHelp }: Pick<BattleProps, 'game' | 'onHelp'>) {
+function BossHealth({ game, onHelp, phaseThreshold }: Pick<BattleProps, 'game' | 'onHelp' | 'phaseThreshold'>) {
   const { boss } = game;
-  const threshold = getScaledBossStats(boss.id, game.difficulty).phase2HpThreshold;
   return (
     <button type="button" className="raid-boss" onClick={onHelp} title="보스 기믹과 원소 반응 보기">
       <span className="raid-boss-name">{boss.name}{boss.phase === 2 && <small>각성</small>}</span>
       <span className="raid-track">
         <i className="raid-loss" aria-hidden="true" style={{ width: `${100 * boss.hp / boss.maxHp}%` }} />
         <i style={{ width: `${100 * boss.hp / boss.maxHp}%` }} />
-        {boss.phase === 1 && <b style={{ left: `${100 * threshold / boss.maxHp}%` }} />}
+        {boss.phase === 1 && <b style={{ left: `${100 * phaseThreshold / boss.maxHp}%` }} />}
         <strong>{boss.hp} / {boss.maxHp}</strong>
       </span>
       <span className="raid-shields">
@@ -55,12 +57,12 @@ function BossHealth({ game, onHelp }: Pick<BattleProps, 'game' | 'onHelp'>) {
   );
 }
 
-function Team({ game, busy, onInfo, onPlay, onSynergy }: BattleProps) {
+function Team({ game, turn, busy, onInfo, onPlay, onSynergy }: BattleProps) {
   const ready = game.phase === 'coop_turn' && !busy;
   const charged = game.synergyGauge >= 100;
   return (
     <section className="raid-team" aria-label="팀 상태">
-      <div className="raid-party" data-playable={ready && turnProgress(game).remaining > 0}>
+      <div className="raid-party" data-playable={ready && turn.remaining > 0}>
         {game.players.map(p => (
           <button type="button" key={p.slot} data-charged={p.lanternCharged} data-color={p.primaryColor}
             onClick={ready && p.lanternCharged ? () => onPlay(`KD_LANTERN_0${p.slot + 1}`) : onInfo}
@@ -85,11 +87,9 @@ function Team({ game, busy, onInfo, onPlay, onSynergy }: BattleProps) {
   );
 }
 
-function Commands({ game, busy, onDeck, canUndo, onUndo, canRedo, onRedo, onInfo, onAdvance }: BattleProps) {
+function Commands({ game, turn, counterDamage: net, busy, onDeck, canUndo, onUndo, canRedo, onRedo, onInfo, onAdvance }: BattleProps) {
   const { boss } = game;
-  const turn = turnProgress(game);
   const ready = game.phase === 'coop_turn';
-  const { net } = estimateBossCounter(boss, game.teamProtection);
   const danger = ready && net >= game.teamHp;
   const next = getPhaseAdvanceLabel(game);
   return (
@@ -113,7 +113,7 @@ function Commands({ game, busy, onDeck, canUndo, onUndo, canRedo, onRedo, onInfo
   );
 }
 
-export function Battlefield(props: BattleProps) {
+export const Battlefield = memo(function Battlefield(props: BattleProps) {
   const { game, muted, status, onInfo, onMute, onMenu, onHelp } = props;
   const { boss } = game;
   const hit = game.logs[0];
@@ -154,7 +154,7 @@ export function Battlefield(props: BattleProps) {
         <span><small>{game.gauntletMode ? `보스 ${game.gauntletStage + 1}/${GAUNTLET_ORDER.length}` : 'ROUND'}</small>
           <strong>{String(game.round).padStart(2, '0')}</strong> / {game.maxRounds}</span>
       </button>
-      <BossHealth game={game} onHelp={onHelp} />
+      <BossHealth game={game} onHelp={onHelp} phaseThreshold={props.phaseThreshold} />
       <div className="raid-options">
         <button type="button" onClick={onHelp} aria-label="게임 방법"><HelpCircle /></button>
         <button type="button" onClick={onMute} aria-label={muted ? '사운드 켜기' : '사운드 끄기'}>{muted ? <VolumeX /> : <Volume2 />}</button>
@@ -178,8 +178,9 @@ export function Battlefield(props: BattleProps) {
         </div>}
       </div>}
       <Team {...props} />
-      <BattleHand {...props} />
+      <BattleHand game={game} turn={props.turn} busy={props.busy} onScan={props.onScan}
+        onPlay={props.onPlay} onSynergy={props.onSynergy} />
       <Commands {...props} />
     </main>
   );
-}
+});

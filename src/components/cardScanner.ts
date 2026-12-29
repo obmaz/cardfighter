@@ -68,15 +68,16 @@ export class AutoCapture {
   observe(data: Uint8ClampedArray, now: number): AutoPhase | 'capture' {
     if (now < this.cooldownUntil) return 'cooldown';
 
-    const luma = new Uint8Array(data.length / 4);
+    if (this.previous && this.previous.length !== data.length / 4) this.reset();
+    const luma = this.previous ?? new Uint8Array(data.length / 4);
     let diffSum = 0;
     for (let i = 0, p = 0; i < luma.length; i++, p += 4) {
       const brightness = (data[p] * 77 + data[p + 1] * 150 + data[p + 2] * 29) >> 8;
-      luma[i] = brightness;
       if (this.previous) {
-        const delta = Math.abs(brightness - this.previous[i]);
+        const delta = Math.abs(brightness - luma[i]);
         if (delta > 18) diffSum += delta;
       }
+      luma[i] = brightness;
     }
     this.previous = luma;
     this.energy = this.energy * 0.65 + Math.min(1, diffSum / (luma.length * 14)) * 0.35;

@@ -59,4 +59,13 @@ describe('card scanner', () => {
     motion.reset();
     expect(motion.observe(pixels, 1300)).toBe('idle');
   });
+
+  it('resets the motion baseline when the sample dimensions change', () => {
+    const motion = new AutoCapture();
+    const pixels = new Uint8ClampedArray(8);
+    motion.observe(pixels, 0);
+    expect(motion.observe(pixels.fill(255), 100)).toBe('detecting');
+    expect(motion.observe(new Uint8ClampedArray(4), 200)).toBe('idle');
+    expect(motion.observe(pixels, 400)).toBe('idle');
+  });
 });

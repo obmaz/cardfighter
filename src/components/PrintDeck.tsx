@@ -46,7 +46,7 @@ export function getDeckSheets(players: Players, deck: Deck): CardDef[][] {
   return sheets;
 }
 
-function CardCode({ id }: { id: string }) {
+function renderCardCode(id: string) {
   // Synchronous vector marks stay sharp in PDFs, even with background printing off.
   const { data, size } = QRCode.create(id, { errorCorrectionLevel: 'Q' }).modules;
   let path = '';
@@ -62,13 +62,13 @@ function CardCode({ id }: { id: string }) {
   );
 }
 
-function PaperCard({ card, slot }: { card: CardDef; slot?: number }) {
+function renderPaperCard(card: CardDef, slot?: number) {
   const lantern = card.color === 'lantern';
   const illustration = card.color === 'colorless' || card.color.startsWith('dual')
     ? `seeker_${card.seeker}` : `card_${card.color}`;
   const owner = card.seeker === 'shared' ? '무적 관통' : SEEKER_ROSTER[card.seeker].name.split(' ')[0];
   return (
-    <article className="paper-card" data-element={card.color}>
+    <article key={card.id} className="paper-card" data-element={card.color}>
       <div className="paper-face">
         <div className="paper-art">
           <img src={`./assets/${illustration}.jpg`} alt="" />
@@ -89,7 +89,7 @@ function PaperCard({ card, slot }: { card: CardDef; slot?: number }) {
               <span><Shield />보호<b>+{card.protection}</b></span>
               <span><Dices />주사위<b>{card.diceCount}</b></span>
             </div>
-            <CardCode id={card.id} />
+            {renderCardCode(card.id)}
           </div>
           <code>{card.id}</code>
         </div>
@@ -102,13 +102,12 @@ export function PrintDeck({ players, onClose }: { players: Players; onClose: () 
   const [deck, setDeck] = useState<Deck>('starter');
   const sheets = useMemo(() => getDeckSheets(players, deck), [players, deck]);
   const starter = sheets[0];
-  const pages = sheets.map((cards, page) => (
+  // The dialog and print portal share one set of generated SVG paths.
+  const pages = useMemo(() => sheets.map((cards, page) => (
     <section className="paper-sheet" key={page} aria-label={`인쇄 용지 ${page + 1}`}>
-      {cards.map((card, i) =>
-        <PaperCard key={card.id} card={card} slot={deck === 'starter' ? i % 2 + 1 : undefined} />
-      )}
+      {cards.map((card, i) => renderPaperCard(card, deck === 'starter' ? i % 2 + 1 : undefined))}
     </section>
-  ));
+  )), [sheets, deck]);
 
   return (
     <>

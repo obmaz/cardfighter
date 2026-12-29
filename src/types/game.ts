@@ -169,6 +169,8 @@ export interface ActiveActionChain {
   boostCards: CardDef[]; // max 2
 }
 
+export type TurnBonus = '약점 선공' | '트리플 체인';
+
 export interface ScanLogEntry {
   id: number;
   round: number;
@@ -177,6 +179,7 @@ export interface ScanLogEntry {
   playerName: string;
   resolvedColor: BaseColor | 'lantern';
   isBoost: boolean;
+  earnedBonus?: TurnBonus;
   damageDealt: number;
   /** Included in damageDealt for elemental attacks, before phase changes. */
   shieldDamage?: number;

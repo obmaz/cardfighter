@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { battleTip, findRescue, forecastPlay, reviewScan } from '../battleHand';
-import { createInitialGameState, scanCard } from '../combatEngine';
+import { createInitialGameState, prepareScan, scanCard } from '../combatEngine';
 import { CARD_BY_ID } from '../../data/cards';
 
 it('only returns the mapped skill on review, with no real roll or state change', () => {
@@ -27,6 +27,29 @@ it('previews a pending colorless card per element without picking a color', () =
   expect(forecastPlay(pending, card, 'green')).toMatchObject({ body: '1–3', shield: '2', counter: '7' });
   expect(pending.logs).toEqual([]);
   expect(findRescue(pending)).toBeUndefined();
+});
+
+it('replays rolls independently from the same pending choice, including a phase change', () => {
+  const initial = createInitialGameState();
+  initial.boss.hp = 26;
+  const pending = scanCard(initial, 'KD_KHOR_W01').state;
+  const before = structuredClone(pending);
+  const play = prepareScan(pending, 'KD_KHOR_W01', 'red');
+  if (!('roll' in play)) throw new Error('Expected a playable card');
+  const blank = play.roll(() => .99);
+  const wild = play.roll(() => .6);
+  expect(blank.boss.phase).toBe(1);
+  expect(wild.boss.phase).toBe(2);
+  expect(play.roll(() => .99)).toEqual(blank);
+  expect(wild).toEqual(scanCard(pending, 'KD_KHOR_W01', 'red', () => .6).state);
+  expect(pending).toEqual(before);
+});
+
+it('prevents a rejected card from forecasting the previous hit', () => {
+  const state = scanCard(createInitialGameState(), 'KD_KHOR_R01').state;
+  expect(forecastPlay(state, CARD_BY_ID.KD_LANTERN_02, 'lantern'))
+    .toMatchObject({ disabled: true, body: '–', counter: '–', lethal: false });
+  expect(reviewScan(state, 'KD_LANTERN_02')).toEqual({ error: scanCard(state, 'KD_LANTERN_02').error });
 });
 
 it('only promises survival if the worst case roll survives', () => {

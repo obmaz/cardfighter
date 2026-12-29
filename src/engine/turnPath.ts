@@ -1,4 +1,4 @@
-import type { GameState } from '../types/game';
+import type { GameState, TurnBonus } from '../types/game';
 
 // A successful elemental card takes one edge. Free skills and prompts never
 // move the cursor. The two bonus paths join before the fourth and final play.
@@ -16,7 +16,7 @@ export type TurnNode = keyof typeof TURN_PATH;
 
 export function turnProgress({ roundPlays, boss }: Pick<GameState, 'roundPlays' | 'boss'>) {
   let node: TurnNode = 'start';
-  let bonus: '약점 선공' | '트리플 체인' | null = null;
+  let bonus: TurnBonus | null = null;
   const counts = { red: 0, green: 0, blue: 0 };
   for (const play of roundPlays) {
     const edge: { normal?: TurnNode; special?: TurnNode } = TURN_PATH[node];

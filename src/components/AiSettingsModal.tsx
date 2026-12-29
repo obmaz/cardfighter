@@ -9,14 +9,12 @@ import {
 } from '../ai/visionAgent';
 
 interface AiSettingsModalProps {
-  open: boolean;
   config: AiAgentConfig;
   onClose: () => void;
   onSave: (next: AiAgentConfig) => void;
 }
 
 export function AiSettingsModal({
-  open,
   config,
   onClose,
   onSave,
@@ -29,14 +27,7 @@ export function AiSettingsModal({
   } | null>(null);
 
   const connectionTest = useRef<AbortController | null>(null);
-  useEffect(() => {
-    if (open) {
-      setDraft(config);
-      setTesting(false);
-      setTestResult(null);
-    }
-    return () => connectionTest.current?.abort();
-  }, [open, config]);
+  useEffect(() => () => connectionTest.current?.abort(), []);
 
   const changeDraft = (next: AiAgentConfig) => {
     connectionTest.current?.abort();
@@ -44,8 +35,6 @@ export function AiSettingsModal({
     setTesting(false);
     setTestResult(null);
   };
-
-  if (!open) return null;
 
   const setMode = (mode: AiProviderMode) => {
     changeDraft({ ...draft, mode });

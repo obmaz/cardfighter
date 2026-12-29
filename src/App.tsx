@@ -1,5 +1,5 @@
 import { RaidDialog } from './components/RaidDialog';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bot,
   Flame,
@@ -68,7 +68,7 @@ import { turnProgress } from './engine/turnPath';
 import { loadRunes, rememberRune, RUNES } from './engine/runes';
 import { battleTip, COLOR_NAMES as COLOR_KO, findRescue, hitSummary } from './engine/battleHand';
 import { QrVisionScanner } from './components/QrVisionScanner';
-import { QrTestDrawer } from './components/QrTestDrawer';
+import { QrTestDrawer, type DeckTab } from './components/QrTestDrawer';
 import { AiSettingsModal } from './components/AiSettingsModal';
 import { sfx } from './audio/sfx';
 import type {
@@ -142,6 +142,7 @@ export function App() {
   const muted = volume === 0;
   const [printOpen, setPrintOpen] = useState(false);
   const [dangerOpen, setDangerOpen] = useState(false);
+  const [deckTab, setDeckTab] = useState<DeckTab>('p1');
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [setupOpen, setSetupOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
@@ -230,7 +231,7 @@ export function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [advance, handleUndo, handleRedo, aiBusy]);
 
-  const turn = turnProgress(game);
+  const turn = useMemo(() => turnProgress(game), [game]);
   const lanternReady = game.players.some(p => p.lanternCharged);
   useEffect(() => {
     if (turn.remaining === 0 || game.phase !== 'coop_turn') setScanSheetOpen(false);
@@ -286,10 +287,10 @@ export function App() {
     setGrimoire([]);
   }, []);
 
-  const handleToggleMute = () => {
+  const handleToggleMute = useCallback(() => {
     sfx.toggleMute();
     setVolume(sfx.volume);
-  };
+  }, []);
 
   const openSetup = () => {
     setBossId(game.boss.id);
@@ -341,7 +342,7 @@ export function App() {
     setScanStatus({ text: '다음 보스 출현! 팀 체력 +4 회복' });
   };
 
-  const handleScanCode = (qrCode: string, chosenColor?: BaseColor) => {
+  const handleScanCode = useCallback((qrCode: string, chosenColor?: BaseColor) => {
     const before = session.current.game;
     const result = scanCard(before, qrCode, chosenColor);
     const pending = result.state.pendingColorChoice;
@@ -354,20 +355,29 @@ export function App() {
       const hit = result.state.logs[0];
       const found = hit.qrCode.startsWith('RUNE_') && rememberRune(hit.qrCode);
       const reaction = result.state.lastReaction;
-      const bonus = !turnProgress(before).bonus && turnProgress(result.state).bonus;
+      const bonus = hit.earnedBonus;
       const title = bonus ? `${bonus} +1장` : reaction?.id === hit.id ? reaction.title : hit.isBoost ? '부스트' : '';
       const prefix = found ? `새 룬 발견! ${loadRunes().length}/${RUNES.length} · ` : title ? `${title} · ` : '';
       setScanStatus({ text: `${prefix}${hit.cardName} · ${hitSummary(hit)}`, discovery: found, impactId: hit.id });
     }
     return result.error;
-  };
+  }, [session, setGame]);
 
-  const handleTriggerSynergy = () => {
+  const handleTriggerSynergy = useCallback(() => {
     const result = triggerSynergyUltimate(session.current.game);
     setGame(result.state, result.error ? 'keep' : 'push');
     setScanStatus(result.error ? { text: result.error, isError: true }
       : { text: `성좌 공명! 관통 ${result.state.logs[0].damageDealt} · 팀 방어 +3`, impactId: result.state.logs[0].id });
-  };
+  }, [session, setGame]);
+
+  const controls = useMemo(() => ({
+    onHelp: () => setHelpOpen(true),
+    onInfo: () => setInfoOpen(true),
+    onMenu: () => setMenuOpen(true),
+    onScan: () => { setScanStatus(null); setScanSheetOpen(true); },
+    onDeck: () => setDrawerOpen(true),
+    onAdvance: () => advance(),
+  }), [advance]);
 
   const cancelColorChoice = () => {
     setGame(clearPendingColorChoice);
@@ -376,8 +386,10 @@ export function App() {
 
   const bossTpl = BOSS_TEMPLATES[game.boss.id];
   const activeRelic = RELIC_CATALOG[game.relicId];
-  const scaledCurrentBoss = getScaledBossStats(game.boss.id, game.difficulty);
-  const counterEst = estimateBossCounter(game.boss, game.teamProtection);
+  const scaledCurrentBoss = useMemo(() => getScaledBossStats(game.boss.id, game.difficulty),
+    [game.boss.id, game.difficulty]);
+  const counterEst = useMemo(() => estimateBossCounter(game.boss, game.teamProtection),
+    [game.boss, game.teamProtection]);
   const rescue = dangerOpen ? findRescue(game) : null;
   const scanHint = `보스 HP ${game.boss.hp} · 남은 카드 ${turn.remaining}장 · 반격 ${counterEst.net}`;
   const raidGrade =
@@ -397,11 +409,8 @@ export function App() {
       <Battlefield
         game={game} status={scanStatus} muted={muted} busy={aiBusy} canUndo={undoStack.length > 0}
         canRedo={redoStack.length > 0} onRedo={handleRedo}
-        onHelp={() => setHelpOpen(true)} onInfo={() => setInfoOpen(true)}
-        onMenu={() => setMenuOpen(true)} onMute={handleToggleMute}
-        onScan={() => { setScanStatus(null); setScanSheetOpen(true); }}
-        onDeck={() => setDrawerOpen(true)} onPlay={handleScanCode}
-        onSynergy={handleTriggerSynergy} onUndo={handleUndo} onAdvance={() => advance()}
+        {...controls} turn={turn} counterDamage={counterEst.net} phaseThreshold={scaledCurrentBoss.phase2HpThreshold}
+        onMute={handleToggleMute} onPlay={handleScanCode} onSynergy={handleTriggerSynergy} onUndo={handleUndo}
       />
 
       {printOpen && <PrintDeck players={game.players} onClose={() => setPrintOpen(false)} />}
@@ -608,7 +617,7 @@ export function App() {
                 game={game}
                 battleHint={scanHint}
                 scanTip={!turn.remaining ? '남은 카드가 없어 충전된 랜턴만 쓸 수 있어요.'
-                  : game.difficulty === 'abyss' ? battleTip(game) : undefined}
+                  : game.difficulty === 'abyss' ? battleTip(game, turn) : undefined}
                 onScan={(code, handsFree, color) => {
                   const error = handleScanCode(code, color);
                   if (!handsFree && !error) setScanSheetOpen(false);
@@ -999,7 +1008,8 @@ export function App() {
       )}
 
       {(game.phase === 'victory' || game.phase === 'defeat') && raidGrade && (
-        <RaidDialog label="레이드 결과" className={`modal-backdrop raid-outcome-${game.phase}`}>
+        <RaidDialog label="레이드 결과" className={`modal-backdrop raid-outcome-${game.phase}`}
+          deferPause={game.phase === 'victory'}>
           <div className={`result-modal result-${game.phase}`}>
             <span className="modal-eyebrow">AETHERIA · 비전 보스 레이드</span>
             <div className="result-header-row">
@@ -1298,8 +1308,8 @@ export function App() {
         </RaidDialog>
       )}
 
-      <QrTestDrawer
-        open={drawerOpen}
+      {drawerOpen && <QrTestDrawer
+        tab={deckTab} setTab={setDeckTab}
         onPrint={openPrint}
         onClose={() => setDrawerOpen(false)}
         p1Seeker={game.players[0].seekerId}
@@ -1309,14 +1319,13 @@ export function App() {
         grimoire={grimoire}
         onCastGrimoireCard={game.phase === 'coop_turn' ? card => castAiAction(card, '도감') : undefined}
         onClearGrimoire={handleClearGrimoire}
-      />
+      />}
 
-      <AiSettingsModal
-        open={aiSettingsOpen}
+      {aiSettingsOpen && <AiSettingsModal
         config={aiConfig}
         onClose={() => setAiSettingsOpen(false)}
         onSave={handleSaveAiConfig}
-      />
+      />}
     </div>
   );
 }

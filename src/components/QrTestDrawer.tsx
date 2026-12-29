@@ -16,7 +16,8 @@ import type {
 } from '../types/game';
 
 interface QrTestDrawerProps {
-  open: boolean;
+  tab: DeckTab;
+  setTab: (tab: DeckTab) => void;
   onClose: () => void;
   p1Seeker: SeekerId;
   p2Seeker: SeekerId;
@@ -120,7 +121,7 @@ async function sampleToJpegDataUrl(sample: VisionSampleCard): Promise<string> {
   }
 }
 
-type DeckTab = 'p1' | 'p2' | 'lantern' | 'runes' | 'favorites' | 'vision_samples' | 'grimoire';
+export type DeckTab = 'p1' | 'p2' | 'lantern' | 'runes' | 'favorites' | 'vision_samples' | 'grimoire';
 
 function RuneCollection({ found, onPick }: {
   found: CardDef[];
@@ -226,7 +227,8 @@ function DeckCard({ card, onPlay, onPreview, favorite, onFavorite }: {
 }
 
 export function QrTestDrawer({
-  open,
+  tab,
+  setTab,
   onClose,
   p1Seeker,
   p2Seeker,
@@ -237,7 +239,6 @@ export function QrTestDrawer({
   onClearGrimoire,
   onPrint,
 }: QrTestDrawerProps) {
-  const [tab, setTab] = useState<DeckTab>('p1');
   const [favorites, setFavorites] = useState(loadFavorites);
   const [selectedQrCard, setSelectedQrCard] = useState<CardDef | null>(null);
   const [scanError, setScanError] = useState('');
@@ -249,17 +250,10 @@ export function QrTestDrawer({
   useLayoutEffect(() => { list.current?.scrollTo(0, 0); }, [query, color]);
   const [busySampleId, setBusySampleId] = useState<string | null>(null);
   const form = useRef<HTMLFormElement>(null);
-  const runes = useMemo(() => open ? loadRunes() : [], [open]);
+  const [runes] = useState(loadRunes);
 
   const pendingSample = useRef<symbol | null>(null);
-  useLayoutEffect(() => {
-    setBusySampleId(null);
-    setScanError('');
-    setSelectedQrCard(null);
-    setManualInput('');
-    resetFilter();
-    return () => { pendingSample.current = null; };
-  }, [open]);
+  useLayoutEffect(() => () => { pendingSample.current = null; }, []);
 
   const cards = useMemo(() => {
     if (tab === 'favorites') return favoriteCards(favorites, [p1Seeker, p2Seeker], runes);
@@ -270,7 +264,6 @@ export function QrTestDrawer({
     return [];
   }, [tab, p1Seeker, p2Seeker, runes, favorites]);
 
-  if (!open) return null;
 
   const filteredCards = filterDeck(cards, query, color);
   const filteredGrimoire = filterDeck(grimoire, query, color);

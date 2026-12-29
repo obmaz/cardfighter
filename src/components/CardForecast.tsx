@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { X } from 'lucide-react';
 import { getAllowedColors } from '../data/cards';
 import { COLOR_NAMES, ELEMENTS, forecastCard, forecastPlay } from '../engine/battleHand';
@@ -13,9 +14,12 @@ interface Props {
 
 // The quick hand, scanned cards and pending color choices share one damage model.
 export function CardForecast({ game, card, onPlay, onClose }: Props) {
-  const colors: readonly (BaseColor | 'lantern')[] = !card ? ELEMENTS
-    : card.color === 'lantern' ? ['lantern'] : getAllowedColors(card.color);
-  const title = !card ? '피해 예측' : colors.length > 1 ? '속성 선택' : '카드 확인';
+  const rows = useMemo(() => {
+    if (!card) return ELEMENTS.map(color => ({ color, result: forecastCard(game, color) }));
+    const colors: (BaseColor | 'lantern')[] = card.color === 'lantern' ? ['lantern'] : getAllowedColors(card.color);
+    return colors.map(color => ({ color, result: forecastPlay(game, card, color) }));
+  }, [game, card]);
+  const title = !card ? '피해 예측' : rows.length > 1 ? '속성 선택' : '카드 확인';
   return (
     <RaidDialog label={title} className="modal-backdrop" onClose={onClose} dismissOnBackdrop={!game.pendingColorChoice}>
       <div className="choice-modal raid-forecast">
@@ -23,17 +27,16 @@ export function CardForecast({ game, card, onPlay, onClose }: Props) {
         {card ? (
           <div className="forecast-identity">
             <div className="forecast-art" aria-hidden="true">
-              {colors.map(color => <img key={color} src={`./assets/card_${color}.jpg`} alt="" />)}
+              {rows.map(({ color }) => <img key={color} src={`./assets/card_${color}.jpg`} alt="" />)}
             </div>
             <div><strong>{card.name}</strong><p>{card.description}</p></div>
           </div>
         ) : <p>카드 한 장을 내고 바로 턴을 끝낼 때의 피해입니다. 주사위에 따라 달라집니다.</p>}
         <div className="forecast-row"><span>{card ? '속성' : '카드'}</span><span>보호막</span><span>본체</span><span>반격</span></div>
-        {colors.map(color => {
-          const result = card ? forecastPlay(game, card, color) : forecastCard(game, color as BaseColor);
+        {rows.map(({ color, result }) => {
           const name = card ? `${COLOR_NAMES[color]} 사용` : `${COLOR_NAMES[color]} · ${result.card.name}`;
           return (
-            <button className="forecast-row" key={color} data-color={color} type="button"
+            <button className="forecast-row" key={color} data-color={color} type="button" disabled={result.disabled}
               onClick={() => onPlay(result.card.id, color === 'lantern' ? undefined : color)}>
               <span>{name}<small>{result.effect || (card ? result.move : result.card.description)}</small></span>
               <strong>{result.shield}</strong><strong>{result.body}</strong>

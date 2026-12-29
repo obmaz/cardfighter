@@ -28,6 +28,8 @@ import type {
   ReactionKind,
   RelicId,
   RngFn,
+  RoundPlay,
+  TurnBonus,
   SeekerId,
 } from '../types/game';
 
@@ -562,16 +564,32 @@ export function identifyCard(prevState: GameState, rawQrCode: string): { card: C
   return { card };
 }
 
+type PreparedPlay =
+  | { state: GameState; error: string }
+  | { state: GameState; card: CardDef }
+  | { card: CardDef; roll: (rng: RngFn) => GameState };
+
+// Validate and follow the turn path once. Review can stop here, while a
+// forecast can replay every possible roll from the same immutable snapshot.
+export function prepareScan(prevState: GameState, rawQrCode: string, chosenColor?: BaseColor): PreparedPlay {
+  const identified = identifyCard(prevState, rawQrCode);
+  if ('error' in identified) return { state: prevState, error: identified.error };
+  const { card } = identified;
+  return prepareCard(prevState, card.id, card, chosenColor);
+}
+
+function playPrepared(play: PreparedPlay, rng: RngFn): { state: GameState; error?: string } {
+  if ('error' in play) return play;
+  return { state: 'roll' in play ? play.roll(rng) : play.state };
+}
+
 export function scanCard(
   prevState: GameState,
   rawQrCode: string,
   chosenColor?: BaseColor,
   rng: RngFn = Math.random,
 ): { state: GameState; error?: string } {
-  const identified = identifyCard(prevState, rawQrCode);
-  if ('error' in identified) return { state: prevState, error: identified.error };
-  const { card } = identified;
-  return resolveCardExecution(prevState, card.id, card, chosenColor, rng);
+  return playPrepared(prepareScan(prevState, rawQrCode, chosenColor), rng);
 }
 
 export function applyAiCardAction(
@@ -599,13 +617,13 @@ export function applyAiCardAction(
     description: action.specialNote || action.battleCry,
   };
 
-  const result = resolveCardExecution(
+  const play = prepareCard(
     prevState,
     `AI:${action.cardName}`,
     virtualCard,
     action.color === 'lantern' ? undefined : action.color,
-    rng,
   );
+  const result = playPrepared(play, rng);
   if (result.error) return result;
   return { state: {
     ...result.state,
@@ -614,13 +632,12 @@ export function applyAiCardAction(
   } };
 }
 
-function resolveCardExecution(
+function prepareCard(
   prevState: GameState,
   qrCode: string,
   card: CardDef,
   chosenColor?: BaseColor,
-  rng: RngFn = Math.random,
-): { state: GameState; error?: string } {
+): PreparedPlay {
   if (prevState.phase !== 'coop_turn') {
     return {
       state: prevState,
@@ -650,60 +667,7 @@ function resolveCardExecution(
     }
 
     const casterIdx = chargedPlayerIdx as 0 | 1;
-    const dice = rollDice(card.diceCount, 'lantern', state.nextEventId, rng);
-    const totalPower = card.power + (dice?.totalBonus ?? 0);
-    const damage = Math.min(state.boss.hp, totalPower);
-
-    const players: [PlayerState, PlayerState] = [
-      casterIdx === 0 ? { ...state.players[0], lanternCharged: false } : state.players[0],
-      casterIdx === 1 ? { ...state.players[1], lanternCharged: false } : state.players[1],
-    ];
-
-    const newBossHp = Math.max(0, state.boss.hp - damage);
-    const brokeInvuln = state.boss.invulnerable;
-
-    state = {
-      ...state,
-      players,
-      teamProtection: state.teamProtection + card.protection,
-      lastDiceRoll: dice,
-      stats: {
-        ...state.stats,
-        totalDamageDealt: state.stats.totalDamageDealt + damage,
-        maxSingleHit: Math.max(state.stats.maxSingleHit, damage),
-      },
-      boss: {
-        ...state.boss,
-        hp: newBossHp,
-        invulnerable: false,
-      },
-      logs: [
-        {
-          id: state.nextEventId,
-          round: state.round,
-          qrCode,
-          cardName: card.name,
-          playerName: players[casterIdx].name,
-          resolvedColor: 'lantern' as const,
-          isBoost: false,
-          damageDealt: damage,
-          shieldBroken: brokeInvuln,
-          note: brokeInvuln ? '무적 결계 관통! 직격 피해' : '랜턴 궁극기 직격',
-        },
-        ...state.logs,
-      ].slice(0, 30),
-    };
-
-    state = pushEvent(state, {
-      kind: 'lantern_beam',
-      color: 'lantern',
-      amount: damage,
-      label: `킨파이어 랜턴 해방! -${damage} HP`,
-    });
-
-    state = checkAndApplyPhase2(state);
-    state = applyVictoryIfDead(state);
-    return { state };
+    return { card, roll: rng => resolveLantern(state, qrCode, card, casterIdx, rng) };
   }
 
   const turn = turnProgress(state);
@@ -723,13 +687,95 @@ function resolveCardExecution(
     : canBoost ? chainColor : allowedColors.length === 1 ? allowedColors[0] : null;
 
   if (!resolvedColor) {
-    return { state: { ...state, pendingColorChoice: { qrCode, card, allowedColors } } };
+    return { card, state: { ...state, pendingColorChoice: { qrCode, card, allowedColors } } };
   }
 
   const isBoost = Boolean(canBoost && resolvedColor === chainColor);
   if (!isBoost) state = commitCurrentChain(state);
   const ownerSlot = isBoost ? partner : resolveCardOwnerSlot(state, card);
 
+  const isChainFinisher = isBoost && currentChain.boostCards.length === 1;
+  const roundPlays = [...state.roundPlays, { color: resolvedColor, finisher: isChainFinisher }];
+  const nextTurn = turnProgress({ roundPlays, boss: state.boss });
+  const play: ElementalPlay = {
+    qrCode, card, resolvedColor, isBoost, ownerSlot, isChainFinisher, roundPlays,
+    nextColorCounts: nextTurn.counts,
+    earnedBonus: turn.bonus ? undefined : nextTurn.bonus ?? undefined,
+  };
+  return { card, roll: rng => resolveElementalPlay(state, play, rng) };
+}
+
+function resolveLantern(state: GameState, qrCode: string, card: CardDef, casterIdx: 0 | 1, rng: RngFn): GameState {
+  const dice = rollDice(card.diceCount, 'lantern', state.nextEventId, rng);
+  const totalPower = card.power + (dice?.totalBonus ?? 0);
+  const damage = Math.min(state.boss.hp, totalPower);
+
+  const players: [PlayerState, PlayerState] = [
+    casterIdx === 0 ? { ...state.players[0], lanternCharged: false } : state.players[0],
+    casterIdx === 1 ? { ...state.players[1], lanternCharged: false } : state.players[1],
+  ];
+
+  const newBossHp = Math.max(0, state.boss.hp - damage);
+  const brokeInvuln = state.boss.invulnerable;
+
+  state = {
+    ...state,
+    players,
+    teamProtection: state.teamProtection + card.protection,
+    lastDiceRoll: dice,
+    stats: {
+      ...state.stats,
+      totalDamageDealt: state.stats.totalDamageDealt + damage,
+      maxSingleHit: Math.max(state.stats.maxSingleHit, damage),
+    },
+    boss: {
+      ...state.boss,
+      hp: newBossHp,
+      invulnerable: false,
+    },
+    logs: [
+      {
+        id: state.nextEventId,
+        round: state.round,
+        qrCode,
+        cardName: card.name,
+        playerName: players[casterIdx].name,
+        resolvedColor: 'lantern' as const,
+        isBoost: false,
+        damageDealt: damage,
+        shieldBroken: brokeInvuln,
+        note: brokeInvuln ? '무적 결계 관통! 직격 피해' : '랜턴 궁극기 직격',
+      },
+      ...state.logs,
+    ].slice(0, 30),
+  };
+
+  state = pushEvent(state, {
+    kind: 'lantern_beam',
+    color: 'lantern',
+    amount: damage,
+    label: `킨파이어 랜턴 해방! -${damage} HP`,
+  });
+
+  state = checkAndApplyPhase2(state);
+  state = applyVictoryIfDead(state);
+  return state;
+}
+
+interface ElementalPlay {
+  qrCode: string;
+  card: CardDef;
+  resolvedColor: BaseColor;
+  isBoost: boolean;
+  ownerSlot: 0 | 1;
+  isChainFinisher: boolean;
+  roundPlays: RoundPlay[];
+  nextColorCounts: Record<BaseColor, number>;
+  earnedBonus?: TurnBonus;
+}
+
+function resolveElementalPlay(state: GameState, play: ElementalPlay, rng: RngFn): GameState {
+  const { qrCode, card, resolvedColor, isBoost, ownerSlot, isChainFinisher, roundPlays, nextColorCounts, earnedBonus } = play;
   const dice = rollDice(card.diceCount, resolvedColor, state.nextEventId, rng);
   const baseValue = isBoost ? card.boostValue : card.power;
   const baseRawAttack = baseValue + (dice?.totalBonus ?? 0);
@@ -776,8 +822,6 @@ function resolveCardExecution(
 
   const isFirstBoostOfRound =
     isBoost && !state.boostedThisRound;
-  const isChainFinisher =
-    isBoost && state.activeChain.boostCards.length === 1;
   const chronoDialTriggered =
     isFirstBoostOfRound && state.relicId === 'chrono_dial';
   const prismReactionBonus =
@@ -891,10 +935,6 @@ function resolveCardExecution(
 
   const newBossHp = Math.max(0, state.boss.hp - hpDamage);
 
-  const roundPlays = [...state.roundPlays, { color: resolvedColor, finisher: isChainFinisher }];
-  const nextTurn = turnProgress({ roundPlays, boss: state.boss });
-  const nextColorCounts = nextTurn.counts;
-
   let isUnstable = state.boss.isUnstable;
   let justBecameUnstable = false;
   if (
@@ -995,7 +1035,7 @@ function resolveCardExecution(
 
   const totalEffectiveDamage = shieldDamage + hpDamage;
   const logNoteParts: string[] = [];
-  if (nextTurn.bonus && !turn.bonus) logNoteParts.push(`${nextTurn.bonus} · 추가 행동 +1`);
+  if (earnedBonus) logNoteParts.push(`${earnedBonus} · 추가 행동 +1`);
   if (isBoost) logNoteParts.push(`부스트 +${card.boostValue}`);
   if (isChainFinisher) logNoteParts.push('트리플 공명 피니시! (+4)');
   if (weaknessBonus > 0) logNoteParts.push('약점 공략 (+2)');
@@ -1069,6 +1109,7 @@ function resolveCardExecution(
         playerName: actingPlayer.name,
         resolvedColor,
         isBoost,
+        earnedBonus,
         damageDealt: totalEffectiveDamage,
         shieldDamage,
         shieldBroken: shieldBrokenNow,
@@ -1151,7 +1192,7 @@ function resolveCardExecution(
 
   state = checkAndApplyPhase2(state);
   state = applyVictoryIfDead(state);
-  return { state };
+  return state;
 }
 
 export function resolveBossCounterPhase(prevState: GameState): GameState {

@@ -5,6 +5,8 @@ interface BarcodeDetectorLike {
   detect(source: CanvasImageSource): Promise<Array<{ rawValue?: string }>>;
 }
 
+const SCAN_INTERVAL_MS = 75;
+
 declare global {
   interface Window {
     BarcodeDetector?: new (options?: { formats?: string[] }) => BarcodeDetectorLike;
@@ -39,14 +41,14 @@ export function useCardCamera(options: CameraOptions) {
   const [phase, setPhase] = useState<AutoPhase>('idle');
   const current = useRef(options);
   const version = useRef(0);
+  const syncScanning = useRef<(() => void) | null>(null);
 
   // Mode changes and file uploads invalidate pending native detections without
   // restarting the camera or requesting permission again.
   useLayoutEffect(() => {
-    if (current.current.blocked !== options.blocked || current.current.autoVision !== options.autoVision) {
-      version.current++;
-    }
+    const changed = current.current.blocked !== options.blocked || current.current.autoVision !== options.autoVision;
     current.current = options;
+    if (changed) syncScanning.current?.();
   });
 
   function capture(handsFree = false) {
@@ -78,10 +80,16 @@ export function useCardCamera(options: CameraOptions) {
 
     let cancelled = false;
     let stream: MediaStream | undefined;
-    let rafId = 0;
-    let lastAttempt = 0;
+    let timer = 0;
+    let detecting = false;
     const presence = new QrPresence();
     const motion = new AutoCapture();
+    let lastPhase: AutoPhase = 'idle';
+    const showPhase = (next: AutoPhase) => {
+      if (next === lastPhase) return;
+      lastPhase = next;
+      setPhase(next);
+    };
     const roi = document.createElement('canvas');
     roi.width = roi.height = 384;
     const ctx = roi.getContext('2d', { willReadFrequently: true });
@@ -95,19 +103,31 @@ export function useCardCamera(options: CameraOptions) {
       // Some cameras expose BarcodeDetector without QR support.
     }
 
+    const canScan = () => !cancelled && !document.hidden && !current.current.blocked;
+    const schedule = (delay: number) => {
+      if (!detecting && canScan()) timer = window.setTimeout(() => void tick(performance.now()), delay);
+    };
+    const sync = () => {
+      version.current++;
+      window.clearTimeout(timer);
+      motion.reset();
+      showPhase('idle');
+      schedule(0);
+    };
+
     const tick = async (now: number) => {
-      if (cancelled) return;
-      if (current.current.blocked) {
-        motion.reset();
-        setPhase('idle');
-      } else if (ctx && video.readyState >= 2 && video.videoWidth && now - lastAttempt >= 75) {
-        lastAttempt = now;
-        const frame = version.current;
-        try {
+      if (!canScan()) return;
+      detecting = true;
+      const frame = version.current;
+      try {
+        if (ctx && video.readyState >= 2 && video.videoWidth) {
           const vw = video.videoWidth;
           const vh = video.videoHeight;
-          const scale = Math.max(video.clientWidth / vw, video.clientHeight / vh);
-          const crop = Math.min(video.clientWidth, video.clientHeight) / scale;
+          const width = video.clientWidth;
+          const height = video.clientHeight;
+          if (!width || !height) return;
+          const scale = Math.max(width / vw, height / vh);
+          const crop = Math.min(width, height) / scale;
           ctx.drawImage(video, (vw - crop) / 2, (vh - crop) / 2, crop, crop, 0, 0, roi.width, roi.height);
           let code: string | null = null;
           if (detector) {
@@ -118,30 +138,32 @@ export function useCardCamera(options: CameraOptions) {
               detector = undefined;
             }
           }
-          if (cancelled) return;
-          if (frame === version.current && !current.current.blocked) {
+          if (frame === version.current && canScan()) {
             code ??= decodeCardQr(ctx.getImageData(0, 0, roi.width, roi.height));
+            const wasHeld = presence.held;
             const next = presence.observe(code, now);
-            setHeld(presence.held);
+            if (wasHeld !== presence.held) setHeld(presence.held);
 
             // Give QR priority. Motion from presenting or removing a QR must
             // not also trigger a vision attack for that same card.
             if (presence.held || !current.current.autoVision || !small) {
-              motion.reset();
-              setPhase('idle');
+              if (!wasHeld && presence.held) motion.reset();
+              showPhase('idle');
             } else {
               small.drawImage(roi, 0, 0, sample.width, sample.height);
               const step = motion.observe(small.getImageData(0, 0, sample.width, sample.height).data, now);
-              setPhase(step === 'capture' ? 'cooldown' : step);
+              showPhase(step === 'capture' ? 'cooldown' : step);
               if (step === 'capture') capture(true);
             }
             if (next) current.current.onCode(next);
           }
-        } catch {
-          // Ignore transient unreadable frames and try again on the next tick.
         }
+      } catch {
+        // Ignore transient unreadable frames and try again on the next tick.
+      } finally {
+        detecting = false;
+        schedule(Math.max(0, SCAN_INTERVAL_MS - (performance.now() - now)));
       }
-      if (!cancelled) rafId = window.requestAnimationFrame(tick);
     };
 
     async function start(element: HTMLVideoElement) {
@@ -158,16 +180,20 @@ export function useCardCamera(options: CameraOptions) {
         await element.play();
         if (cancelled) return;
         setReady(true);
-        rafId = window.requestAnimationFrame(tick);
+        syncScanning.current = sync;
+        document.addEventListener('visibilitychange', sync);
+        schedule(0);
       } catch (err) {
         stream?.getTracks().forEach(track => track.stop());
         if (!cancelled) setError(cameraMessage(err));
       }
     }
-    void start(video);
+    queueMicrotask(() => { if (!cancelled) void start(video); });
     return () => {
       cancelled = true;
-      window.cancelAnimationFrame(rafId);
+      syncScanning.current = null;
+      document.removeEventListener('visibilitychange', sync);
+      window.clearTimeout(timer);
       stream?.getTracks().forEach(track => track.stop());
       video.srcObject = null;
     };
