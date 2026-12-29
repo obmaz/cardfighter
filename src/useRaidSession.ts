@@ -1,37 +1,26 @@
 import { useCallback, useRef, useState } from 'react';
-import { createInitialGameState, clearPendingColorChoice } from './engine/combatEngine';
-import { popUndoSnapshot, pushUndoSnapshot } from './engine/undoHistory';
+import { createInitialGameState } from './engine/combatEngine';
+import { stepHistory, updateSession, type RaidSession } from './engine/undoHistory';
 import type { GameState } from './types/game';
-
-interface Session {
-  game: GameState;
-  undoStack: GameState[];
-}
 
 // Scanner callbacks and button presses may arrive before React paints the previous action.
 export function useRaidSession() {
-  const [view, render] = useState<Session>(() => ({ game: createInitialGameState(), undoStack: [] }));
+  const [view, render] = useState<RaidSession>(() => ({
+    game: createInitialGameState(), undoStack: [], redoStack: [],
+  }));
   const session = useRef(view);
-  const publish = useCallback((next: Session) => {
+  const publish = useCallback((next: RaidSession) => {
+    if (next === session.current) return false;
     session.current = next;
     render(next);
+    return true;
   }, []);
   const setGame = useCallback((next: GameState | ((game: GameState) => GameState),
     history: 'push' | 'clear' | 'keep' = 'keep') => {
-    const { game, undoStack } = session.current;
-    const result = typeof next === 'function' ? next(game) : next;
-    if (result === game) return;
-    const snapshot = game.pendingColorChoice ? clearPendingColorChoice(game) : game;
-    publish({ game: result, undoStack: history === 'clear' ? []
-      : history === 'push' ? pushUndoSnapshot(undoStack, snapshot) : undoStack });
+    const result = typeof next === 'function' ? next(session.current.game) : next;
+    publish(updateSession(session.current, result, history));
   }, [publish]);
-  const undo = useCallback(() => {
-    const { game, undoStack } = session.current;
-    if (game.phase !== 'coop_turn') return false;
-    const { previous, nextStack } = popUndoSnapshot(undoStack);
-    if (!previous) return false;
-    publish({ game: previous, undoStack: nextStack });
-    return true;
-  }, [publish]);
-  return { ...view, session, setGame, undo };
+  const move = useCallback((direction: 'undo' | 'redo') =>
+    publish(stepHistory(session.current, direction)), [publish]);
+  return { ...view, session, setGame, move };
 }

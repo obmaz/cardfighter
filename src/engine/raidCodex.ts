@@ -83,6 +83,14 @@ export function loadRaidCodex(): Partial<Record<BossId, BossClearRecord>> {
   return codex;
 }
 
+export function victoryMilestone(previous: BossClearRecord | undefined, score: number, rounds: number) {
+  if (!previous) return '첫 토벌';
+  if (score > previous.bestScore) return `최고 점수 갱신 +${score - previous.bestScore}점`;
+  if (rounds < previous.bestRounds) return `최단 기록 갱신 · ${rounds}라운드`;
+  if (score === previous.bestScore) return '최고 점수 동점';
+  return `최고 기록까지 ${previous.bestScore - score}점`;
+}
+
 export function recordVictoryToCodex(
   state: GameState,
 ): Partial<Record<BossId, BossClearRecord>> {

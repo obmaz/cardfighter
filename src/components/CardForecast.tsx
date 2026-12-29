@@ -1,0 +1,49 @@
+import { X } from 'lucide-react';
+import { getAllowedColors } from '../data/cards';
+import { COLOR_NAMES, ELEMENTS, forecastCard, forecastPlay } from '../engine/battleHand';
+import type { BaseColor, CardDef, GameState } from '../types/game';
+import { RaidDialog } from './RaidDialog';
+
+interface Props {
+  game: GameState;
+  card?: CardDef;
+  onPlay: (id: string, color?: BaseColor) => void;
+  onClose: () => void;
+}
+
+// The quick hand, scanned cards and pending color choices share one damage model.
+export function CardForecast({ game, card, onPlay, onClose }: Props) {
+  const colors: readonly (BaseColor | 'lantern')[] = !card ? ELEMENTS
+    : card.color === 'lantern' ? ['lantern'] : getAllowedColors(card.color);
+  const title = !card ? '피해 예측' : colors.length > 1 ? '속성 선택' : '카드 확인';
+  return (
+    <RaidDialog label={title} className="modal-backdrop" onClose={onClose} dismissOnBackdrop={!game.pendingColorChoice}>
+      <div className="choice-modal raid-forecast">
+        <header><h3>{title}</h3><button type="button" aria-label="닫기" onClick={onClose}><X /></button></header>
+        {card ? (
+          <div className="forecast-identity">
+            <div className="forecast-art" aria-hidden="true">
+              {colors.map(color => <img key={color} src={`./assets/card_${color}.jpg`} alt="" />)}
+            </div>
+            <div><strong>{card.name}</strong><p>{card.description}</p></div>
+          </div>
+        ) : <p>카드 한 장을 내고 바로 턴을 끝낼 때의 피해입니다. 주사위에 따라 달라집니다.</p>}
+        <div className="forecast-row"><span>{card ? '속성' : '카드'}</span><span>보호막</span><span>본체</span><span>반격</span></div>
+        {colors.map(color => {
+          const result = card ? forecastPlay(game, card, color) : forecastCard(game, color as BaseColor);
+          const name = card ? `${COLOR_NAMES[color]} 사용` : `${COLOR_NAMES[color]} · ${result.card.name}`;
+          return (
+            <button className="forecast-row" key={color} data-color={color} type="button"
+              onClick={() => onPlay(result.card.id, color === 'lantern' ? undefined : color)}>
+              <span>{name}<small>{result.effect || (card ? result.move : result.card.description)}</small></span>
+              <strong>{result.shield}</strong><strong>{result.body}</strong>
+              <strong data-danger={result.danger}>{result.counter}{result.danger && <small>패배 위험</small>}</strong>
+            </button>
+          );
+        })}
+        <p>{card ? '반격은 이 카드를 쓰고 바로 턴을 끝낼 때 받는 피해입니다.' : '원하는 줄을 누르면 그 카드를 사용합니다.'}</p>
+        {card && <button type="button" className="btn-ghost" onClick={onClose}>취소</button>}
+      </div>
+    </RaidDialog>
+  );
+}

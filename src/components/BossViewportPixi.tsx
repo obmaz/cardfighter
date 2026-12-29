@@ -94,6 +94,7 @@ export function BossViewportPixi({
   const [rendererFailed, setRendererFailed] = useState(false);
   const [artReady, setArtReady] = useState(false);
   const pendingEventsRef = useRef<CombatEffectEvent[]>([]);
+  const clearImpact = useRef(false);
   const prevStanceRef = useRef<{ bossId: BossId; stance: TemporalStance | null }>({
     bossId: boss.id,
     stance: boss.temporalStance,
@@ -107,6 +108,7 @@ export function BossViewportPixi({
     if (!last || (previous.includes(last) && last !== previous.at(-1))) {
       // Undo restored a snapshot. Its effects have already played.
       pendingEventsRef.current = [];
+      clearImpact.current = true;
       return;
     }
     const cursor = previous.at(-1);
@@ -372,7 +374,7 @@ export function BossViewportPixi({
         labelLayer.addChild(txt);
         floaters.push({
           text: txt,
-          vy: -32,
+          vy: reducedMotion.matches ? 0 : -32,
           life: 1.25,
           maxLife: 1.25,
         });
@@ -381,6 +383,7 @@ export function BossViewportPixi({
       const drawBoss = (w: number, h: number, b: BossState) => {
         const cx = w * 0.5;
         const cy = h * (w > h ? 0.424 : 0.40);
+
         const bossScale = Math.min(w / 202, h / (h < 540 ? 480 : 430));
         const isPhase2 = b.phase === 2;
         const speedMult = isPhase2 ? 1.85 : 1;
@@ -682,18 +685,28 @@ export function BossViewportPixi({
         const cx = w * 0.5;
         const cy = h * (w > h ? 0.424 : 0.40);
 
+        if (clearImpact.current) {
+          clearImpact.current = false;
+          shakeTimer = flashTimer = bossRecoil = 0;
+          floaters.splice(0).forEach(f => f.text.destroy());
+          slashes.splice(0).forEach(s => s.gfx.destroy());
+          particles.splice(0).forEach(p => p.gfx.destroy());
+        }
+
         // Keep one readable impact per input even when a hit breaks multiple
         // shields, triggers a reaction and starts phase two simultaneously.
         const pending = pendingEventsRef.current;
         if (pending.length) {
           floaters.splice(0).forEach(f => f.text.destroy());
-          const hit = pending.find(ev => ['card_hit', 'boost_chain', 'lantern_beam', 'synergy_ultimate', 'boss_counter'].includes(ev.kind));
-          const accent = [...pending].reverse().find(ev => ['phase_two', 'boss_stagger', 'chain_finisher', 'elemental_reaction', 'shield_break', 'blocked', 'exhaustion'].includes(ev.kind));
+          const newest = [...pending].reverse();
+          const hit = newest.find(ev => ['card_hit', 'boost_chain', 'lantern_beam', 'synergy_ultimate', 'boss_counter'].includes(ev.kind));
+          const accent = newest.find(ev => (!hit || ev.id >= hit.id) && ['phase_two', 'boss_stagger', 'chain_finisher', 'elemental_reaction', 'shield_break', 'blocked', 'exhaustion'].includes(ev.kind));
           const numberSize = Math.round(Math.min(62, Math.max(28, h * .065)));
           if (hit) {
             const counter = hit.kind === 'boss_counter';
             const label = hit.amount ? `${counter ? '반격 ' : ''}−${hit.amount}` : counter ? '방어 성공' : '무적';
-            spawnFloater(cx, cy - 12, label, counter ? 0xff8776 : 0xffedb5, numberSize);
+            const tint = !counter ? 0xffedb5 : hit.amount ? 0xff8776 : 0x91f4ff;
+            spawnFloater(cx, cy - 12, label, tint, numberSize);
           }
           if (accent) {
             const title = accent.kind === 'phase_two' ? '2페이즈 각성!' : accent.kind === 'boss_stagger' ? '그로기!'
@@ -702,6 +715,7 @@ export function BossViewportPixi({
             spawnFloater(cx, cy - numberSize, title, 0xffe091, Math.max(16, numberSize * .55));
           }
         }
+        if (reducedMotion.matches) pending.length = 0;
         while (pendingEventsRef.current.length > 0) {
           const ev = pendingEventsRef.current.shift()!;
           const hex = COLOR_HEX[ev.color] ?? 0xffffff;
@@ -772,6 +786,10 @@ export function BossViewportPixi({
             spawnSlash(cx, cy, 0xfbbf24, 'boss_stagger');
             spawnParticles(cx, cy, 0xfbbf24, 40, 360);
             spawnParticles(cx, cy, 0xffffff, 18, 280);
+          } else if (ev.kind === 'boss_counter' && !ev.amount) {
+            shakeTimer = 0;
+            spawnSlash(cx, cy, 0x53deff, 'boss_counter');
+            spawnParticles(cx, cy, 0xaaf6ff, 18, 170);
           } else if (ev.kind === 'boss_counter') {
             shakeTimer = 0.35;
             shakeStrength = 11;

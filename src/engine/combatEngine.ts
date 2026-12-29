@@ -548,22 +548,29 @@ export function commitCurrentChain(state: GameState): GameState {
   };
 }
 
+export function identifyCard(prevState: GameState, rawQrCode: string): { card: CardDef } | { error: string } {
+  const raw = rawQrCode.trim();
+  if (!raw) return { error: 'QR 코드가 비어 있습니다.' };
+  // Keep only the skill ID in combat state. Never follow or log scanned URLs.
+  const id = raw.toUpperCase();
+  const card = id.startsWith('KD_') ? CARD_BY_ID[id]
+    : id.startsWith('RUNE_') ? getRuneById(id) : runeForCode(raw);
+  if (!card) return { error: '등록되지 않은 카드 번호입니다.' };
+  if (card.seeker !== 'shared' && !prevState.players.some((p) => p.seekerId === card.seeker)) {
+    return { error: '현재 편성에 없는 탐구자의 카드입니다.' };
+  }
+  return { card };
+}
+
 export function scanCard(
   prevState: GameState,
   rawQrCode: string,
   chosenColor?: BaseColor,
   rng: RngFn = Math.random,
 ): { state: GameState; error?: string } {
-  const raw = rawQrCode.trim();
-  if (!raw) return { state: prevState, error: 'QR 코드가 비어 있습니다.' };
-  // Keep only the skill ID in combat state. Never follow or log scanned URLs.
-  const id = raw.toUpperCase();
-  const card = id.startsWith('KD_') ? CARD_BY_ID[id]
-    : id.startsWith('RUNE_') ? getRuneById(id) : runeForCode(raw);
-  if (!card) return { state: prevState, error: '등록되지 않은 카드 번호입니다.' };
-  if (card.seeker !== 'shared' && !prevState.players.some((p) => p.seekerId === card.seeker)) {
-    return { state: prevState, error: '현재 편성에 없는 탐구자의 카드입니다.' };
-  }
+  const identified = identifyCard(prevState, rawQrCode);
+  if ('error' in identified) return { state: prevState, error: identified.error };
+  const { card } = identified;
   return resolveCardExecution(prevState, card.id, card, chosenColor, rng);
 }
 
@@ -1063,6 +1070,7 @@ function resolveCardExecution(
         resolvedColor,
         isBoost,
         damageDealt: totalEffectiveDamage,
+        shieldDamage,
         shieldBroken: shieldBrokenNow,
         note: (logNoteParts.join(' · ') || '일반 타격') + lanternChargedMsg,
       },

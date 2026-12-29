@@ -1,6 +1,8 @@
-import { Dices, ScanLine, Shield, Sparkles, Swords } from 'lucide-react';
-import { battleTip, COLOR_NAMES, ELEMENTS, quickCard } from '../engine/battleHand';
+import { useState } from 'react';
+import { Dices, Eye, ScanLine, Shield, Sparkles, Swords } from 'lucide-react';
+import { battleTip, COLOR_NAMES, ELEMENTS, quickCard, upcomingWeakness } from '../engine/battleHand';
 import { turnProgress } from '../engine/turnPath';
+import { CardForecast } from './CardForecast';
 import type { GameState } from '../types/game';
 
 interface HandProps {
@@ -42,9 +44,11 @@ function Finishers({ game, onPlay, onSynergy }: Pick<HandProps, 'game' | 'onPlay
 }
 
 export function BattleHand({ game, busy, onScan, onPlay, onSynergy }: HandProps) {
+  const [forecast, setForecast] = useState(false);
   const turn = turnProgress(game);
   const ready = game.phase === 'coop_turn';
   const canScan = ready && (turn.remaining > 0 || game.players.some(p => p.lanternCharged));
+  const weakness = upcomingWeakness(game);
   return (
     <section className="battle-hand" aria-label="카드 선택">
       <div className="raid-guide" aria-live="polite">
@@ -55,26 +59,38 @@ export function BattleHand({ game, busy, onScan, onPlay, onSynergy }: HandProps)
             ))}
           </span>
           <strong>{ready ? `남은 카드 ${turn.remaining}장` : '반격 결과'}</strong>
+          {ready && !!turn.remaining && <button type="button" className="raid-preview" disabled={busy}
+            onClick={() => setForecast(true)} aria-keyshortcuts="P" aria-haspopup="dialog" title="피해 예측 (P)"><Eye size={15} />피해 예측</button>}
         </div>
         <span>{busy ? '카드 분석 중…' : battleTip(game)}</span>
       </div>
-      <div className="raid-fan">
-        <button type="button" className="raid-card raid-reader" onClick={onScan}
-          aria-label="카드 스캔 열기" disabled={!canScan || busy}>
+      {forecast && ready && !busy && !!turn.remaining &&
+        <CardForecast game={game} onPlay={id => { setForecast(false); onPlay(id); }} onClose={() => setForecast(false)} />}
+      <div className="raid-fan" key={game.round}>
+        {weakness ? (
+          <div className="raid-card raid-weakness" data-color={weakness}>
+            <img src={`./assets/ui/icon_${weakness}.png`} alt="" />
+            <strong>다음 약점</strong>
+            <small>{COLOR_NAMES[weakness]} 선공 +1장</small>
+          </div>
+        ) : <button type="button" className="raid-card raid-reader" onClick={onScan}
+          aria-label="카드 스캔 열기" aria-keyshortcuts="S" disabled={!canScan || busy}>
+          <kbd aria-hidden="true">S</kbd>
           <span className="raid-sigil"><ScanLine strokeWidth={1.6} /></span>
           <strong>카드 스캔</strong>
           <small>QR · 사진</small>
-        </button>
-        {ready && turn.remaining > 0 ? ELEMENTS.map(color => {
+        </button>}
+        {ready && turn.remaining > 0 ? ELEMENTS.map((color, i) => {
           const { card, label, boost } = quickCard(game, color);
           const attack = boost ? card.boostValue : card.power;
           return (
             <button type="button" key={color} className="raid-card raid-skill" data-color={color}
-              disabled={busy} onClick={() => onPlay(card.id)}
+              disabled={busy} onClick={() => onPlay(card.id)} aria-keyshortcuts={String(i + 1)}
               aria-label={`${COLOR_NAMES[color]} ${card.name} · ${boost ? '부스트' : '위력'} ${attack} · 주사위 ${card.diceCount} · 보호 ${card.protection} ${label ?? ''}`}
               title={`${card.name} · ${card.description}`}>
               <img alt="" draggable={false} className="raid-art" src={`./assets/card_${color}.jpg`} />
               <img alt="" draggable={false} className="raid-element" src={`./assets/ui/icon_${color}.png`} />
+              <kbd aria-hidden="true">{i + 1}</kbd>
               {label && <span className="raid-combo">{label}</span>}
               <strong>{card.name}</strong>
               <span className="raid-stats">

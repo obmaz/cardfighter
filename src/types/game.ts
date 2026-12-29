@@ -178,6 +178,8 @@ export interface ScanLogEntry {
   resolvedColor: BaseColor | 'lantern';
   isBoost: boolean;
   damageDealt: number;
+  /** Included in damageDealt for elemental attacks, before phase changes. */
+  shieldDamage?: number;
   shieldBroken: boolean;
   note: string;
 }

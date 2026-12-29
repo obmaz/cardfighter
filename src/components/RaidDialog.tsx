@@ -13,11 +13,17 @@ export function RaidDialog({ label, className, onClose, dismissOnBackdrop = true
   useLayoutEffect(() => {
     const dialog = ref.current!;
     dialog.showModal();
+    dialog.querySelector<HTMLElement>('[data-initial-focus]')?.focus({ preventScroll: true });
     return () => dialog.close();
   }, []);
   return (
     <dialog ref={ref} className={`raid-dialog ${className}`} aria-label={label}
-      onCancel={event => { event.preventDefault(); onClose?.(); }}
+      onCancel={event => {
+        // Escape should dismiss the QR preview without also dismissing its deck.
+        event.preventDefault();
+        event.stopPropagation();
+        onClose?.();
+      }}
       onClick={event => { if (dismissOnBackdrop && event.target === event.currentTarget) onClose?.(); }}>
       {children}
     </dialog>

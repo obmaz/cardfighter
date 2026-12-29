@@ -1,10 +1,17 @@
-import { CARDS } from '../data/cards';
-import type { BaseColor, GameState } from '../types/game';
-import { resolveElementalReaction } from './combatEngine';
+import { CARDS, CARD_BY_ID } from '../data/cards';
+import { pickNextRoundWeakness } from '../data/bosses';
+import type { BaseColor, CardDef, GameState, ScanLogEntry } from '../types/game';
+import { estimateBossCounter, identifyCard, resolveElementalReaction, scanCard, triggerSynergyUltimate } from './combatEngine';
 import { abyssSeal, turnProgress } from './turnPath';
 
 export const ELEMENTS = ['red', 'green', 'blue'] as const;
 export const COLOR_NAMES = { red: '빨강', green: '초록', blue: '파랑', lantern: '랜턴' };
+
+export function hitSummary(hit: ScanLogEntry) {
+  const shield = hit.shieldDamage ?? 0;
+  if (!hit.damageDealt) return '무적 · 랜턴 필요';
+  return shield ? `보호막 ${shield} · 본체 ${hit.damageDealt - shield}` : `본체 ${hit.damageDealt}`;
+}
 
 // Offer one real, single-color card for each shield. After a main hit the
 // matching slot deals from the partner's deck, so two taps can finish a chain.
@@ -25,19 +32,112 @@ export function quickCard(game: GameState, color: BaseColor) {
   return { card, label, boost };
 }
 
+export function upcomingWeakness(game: GameState) {
+  if (game.round >= game.maxRounds || !['maintenance', 'boss_counter'].includes(game.phase)) return null;
+  return pickNextRoundWeakness(turnProgress(game).counts, game.round + 1);
+}
+
+function range(values: number[]) {
+  const min = Math.min(...values), max = Math.max(...values);
+  return min === max ? String(min) : `${min}–${max}`;
+}
+
+export function forecastCard(game: GameState, color: BaseColor) {
+  const { card, label } = quickCard(game, color);
+  return forecastPlay(game, card, color, label);
+}
+
+// Keep the mapped skill only. Inspecting a QR must not roll dice or add it to the collection.
+export function reviewScan(game: GameState, raw: string) {
+  const identified = identifyCard(game, raw);
+  if ('error' in identified) return identified;
+  const { error } = scanCard(game, identified.card.id, undefined, () => .99);
+  return error ? { error } : identified;
+}
+
+// Awakening can make an intermediate die roll more dangerous than either extreme.
+// Simulate each attainable bonus using blank (+0), off-color (+1) and wild (+2).
+export function forecastPlay(game: GameState, card: CardDef, color: BaseColor | 'lantern', label?: string | null) {
+  const outcomes = Array.from({ length: 2 * card.diceCount + 1 }, (_, bonus) => {
+    const next = scanCard(game, card.id, color === 'lantern' ? undefined : color, () => {
+      const left = bonus;
+      bonus -= 2;
+      return left >= 2 ? .6 : left <= 0 ? .99 : color === 'red' ? .2 : 0;
+    }).state;
+    const shield = next.logs[0].shieldDamage ?? 0;
+    const kill = next.phase === 'victory';
+    const counter = kill ? 0 : estimateBossCounter(next.boss, next.teamProtection).net;
+    const move = color === 'lantern' ? '카드 소모 없음'
+      : !turnProgress(game).bonus && turnProgress(next).bonus ? '추가 카드 +1장'
+      : next.lastReaction?.id === next.logs[0].id ? next.lastReaction.title
+      : next.logs[0].isBoost ? '동료 부스트' : game.boss.weaknessColor === color ? '약점 +2' : '일반 공격';
+    return { move, shield, body: next.logs[0].damageDealt - shield, kill, counter, hp: next.teamHp - counter,
+      danger: counter >= next.teamHp, stagger: next.boss.staggered && !game.boss.staggered,
+      awaken: next.boss.phase !== game.boss.phase };
+  });
+  const lethal = outcomes.every(o => o.kill);
+  const effect = lethal ? '확정 처치'
+    : outcomes.some(o => o.kill) ? '처치 가능'
+    : outcomes.every(o => o.stagger) ? '그로기 확정'
+    : outcomes.some(o => o.awaken) ? '각성 주의' : label;
+  return {
+    card, effect, move: outcomes[0].move, lethal, minHp: Math.min(...outcomes.map(o => o.hp)), danger: outcomes.some(o => o.danger),
+    shield: range(outcomes.map(o => o.shield)),
+    body: range(outcomes.map(o => o.body)),
+    counter: range(outcomes.map(o => o.counter)),
+  };
+}
+
+interface Rescue {
+  id: string;
+  name: string;
+  lethal: boolean;
+  minHp: number;
+}
+
+// Recommend only moves that survive every roll, including a possible phase change.
+export function findRescue(game: GameState): Rescue | undefined {
+  if (game.phase !== 'coop_turn' || game.pendingColorChoice) return;
+  const options: Rescue[] = [];
+  if (game.synergyGauge >= 100) {
+    const next = triggerSynergyUltimate(game).state;
+    const lethal = next.phase === 'victory';
+    const counter = lethal ? 0 : estimateBossCounter(next.boss, next.teamProtection).net;
+    options.push({ id: 'SYNERGY_ULTIMATE', name: '성좌 공명', lethal, minHp: next.teamHp - counter });
+  }
+  for (const player of game.players) {
+    if (!player.lanternCharged) continue;
+    const id = `KD_LANTERN_0${player.slot + 1}`;
+    const { lethal, minHp } = forecastPlay(game, CARD_BY_ID[id], 'lantern');
+    options.push({ id, name: `P${player.slot + 1} 랜턴`, lethal, minHp });
+  }
+  if (turnProgress(game).remaining) {
+    for (const color of ELEMENTS) {
+      const { card, lethal, minHp } = forecastCard(game, color);
+      options.push({ id: card.id, name: `${COLOR_NAMES[color]} · ${card.name}`, lethal, minHp });
+    }
+  }
+  return options
+    .filter(o => o.lethal || (game.round < game.maxRounds && o.minHp > 0))
+    .sort((a, b) => Number(b.lethal) - Number(a.lethal) || b.minHp - a.minHp)[0];
+}
+
 export function battleTip(game: GameState): string {
   const { boss } = game;
   const turn = turnProgress(game);
   if (game.phase !== 'coop_turn') {
+    if (game.round === game.maxRounds) return '마지막 라운드가 끝났습니다';
     return boss.staggered ? '그로기로 반격 무효!' : game.logs[0]?.damageDealt
       ? `반격 피해 ${game.logs[0].damageDealt} · 다음 라운드를 준비하세요` : '완벽 방어!';
   }
+  const lantern = game.players.some(p => p.lanternCharged);
+  if (game.synergyGauge >= 100 && boss.hp <= 10) return '성좌 공명으로 확정 처치!';
+  if (lantern && boss.hp <= 12) return '랜턴으로 확정 처치!';
   const seal = abyssSeal(game);
   if (seal && !seal.complete && turn.remaining > 0) {
     if (turn.remaining + seal.matched < 3) return '봉인 순서가 어긋났어요 · 방어 또는 되돌리기';
     return `그로기 순서 · ${seal.colors.map((c, i) => (i < seal.matched ? '✓' : '') + COLOR_NAMES[c]).join(' → ')}`;
   }
-  const lantern = game.players.some(p => p.lanternCharged);
   if (boss.invulnerable && lantern) return '랜턴으로 무적 결계를 깨세요';
   if (game.synergyGauge >= 100) return '공명 발동 가능 · 관통 10, 방어 +3';
   if (lantern) return '랜턴 충전 완료 · 카드 소모 없이 공격!';

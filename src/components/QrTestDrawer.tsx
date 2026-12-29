@@ -1,9 +1,11 @@
 import { RaidDialog } from './RaidDialog';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import QRCode from 'qrcode';
-import { BookOpen, Bot, Gem, Play, Printer, QrCode, Trash2, X } from 'lucide-react';
+import { BookOpen, Bot, Gem, Play, Printer, QrCode, Search, Star, Trash2, X } from 'lucide-react';
 import { CARDS, getAllowedColors, getCardsForSeeker, SEEKER_ROSTER } from '../data/cards';
 import { loadRunes, runeForCode, RUNES } from '../engine/runes';
+import { favoriteCards, filterDeck, loadFavorites, toggleFavorite } from '../engine/deckFilter';
+import { COLOR_NAMES as ELEMENT_NAMES, ELEMENTS as COLORS } from '../engine/battleHand';
 import { ElementEmblem } from './FantasyIcons';
 import '../styles/cardDeck.css';
 import type {
@@ -118,9 +120,7 @@ async function sampleToJpegDataUrl(sample: VisionSampleCard): Promise<string> {
   }
 }
 
-const ELEMENT_NAMES = { red: '빨강', green: '초록', blue: '파랑' };
-const COLORS = ['red', 'green', 'blue'] as const;
-type DeckTab = 'p1' | 'p2' | 'lantern' | 'runes' | 'vision_samples' | 'grimoire';
+type DeckTab = 'p1' | 'p2' | 'lantern' | 'runes' | 'favorites' | 'vision_samples' | 'grimoire';
 
 function RuneCollection({ found, onPick }: {
   found: CardDef[];
@@ -180,10 +180,12 @@ function QrPreview({ card, onClose }: { card: CardDef; onClose: () => void }) {
   );
 }
 
-function DeckCard({ card, onPlay, onPreview }: {
+function DeckCard({ card, onPlay, onPreview, favorite, onFavorite }: {
   card: CardDef;
   onPlay: (id: string) => void;
   onPreview?: (card: CardDef) => void;
+  favorite: boolean;
+  onFavorite: () => void;
 }) {
   const colors = getAllowedColors(card.color);
   return (
@@ -214,6 +216,10 @@ function DeckCard({ card, onPlay, onPreview }: {
             <QrCode size={14} /> QR 보기
           </button>
         )}
+        <button type="button" className="favorite-toggle" onClick={onFavorite}
+          aria-pressed={favorite} aria-label={`${card.name} 즐겨찾기`} title={favorite ? '즐겨찾기 해제' : '즐겨찾기에 추가'}>
+          <Star size={17} fill={favorite ? 'currentColor' : 'none'} />
+        </button>
       </div>
     </div>
   );
@@ -232,9 +238,15 @@ export function QrTestDrawer({
   onPrint,
 }: QrTestDrawerProps) {
   const [tab, setTab] = useState<DeckTab>('p1');
+  const [favorites, setFavorites] = useState(loadFavorites);
   const [selectedQrCard, setSelectedQrCard] = useState<CardDef | null>(null);
   const [scanError, setScanError] = useState('');
   const [manualInput, setManualInput] = useState('');
+  const [query, setQuery] = useState('');
+  const [color, setColor] = useState<BaseColor | null>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const resetFilter = () => { setQuery(''); setColor(null); };
+  useLayoutEffect(() => { list.current?.scrollTo(0, 0); }, [query, color]);
   const [busySampleId, setBusySampleId] = useState<string | null>(null);
   const form = useRef<HTMLFormElement>(null);
   const runes = useMemo(() => open ? loadRunes() : [], [open]);
@@ -245,24 +257,31 @@ export function QrTestDrawer({
     setScanError('');
     setSelectedQrCard(null);
     setManualInput('');
+    resetFilter();
     return () => { pendingSample.current = null; };
   }, [open]);
 
   const cards = useMemo(() => {
+    if (tab === 'favorites') return favoriteCards(favorites, [p1Seeker, p2Seeker], runes);
     if (tab === 'p1') return getCardsForSeeker(p1Seeker);
     if (tab === 'p2') return getCardsForSeeker(p2Seeker);
     if (tab === 'lantern') return CARDS.filter((c) => c.color === 'lantern');
     if (tab === 'runes') return runes;
     return [];
-  }, [tab, p1Seeker, p2Seeker, runes]);
+  }, [tab, p1Seeker, p2Seeker, runes, favorites]);
 
   if (!open) return null;
 
+  const filteredCards = filterDeck(cards, query, color);
+  const filteredGrimoire = filterDeck(grimoire, query, color);
+  const showFilter = tab === 'grimoire' ? grimoire.length > 0 : tab !== 'lantern' && cards.length > 0;
+  const count = tab === 'grimoire' ? filteredGrimoire.length : filteredCards.length;
   const tabs: { id: DeckTab; label: string; icon?: React.ReactNode }[] = [
     { id: 'p1', label: `P1 ${SEEKER_ROSTER[p1Seeker].name.split(' ')[0]}` },
     { id: 'p2', label: `P2 ${SEEKER_ROSTER[p2Seeker].name.split(' ')[0]}` },
     { id: 'lantern', label: '공유 랜턴' },
     { id: 'runes', label: '룬 도감', icon: <Gem size={14} /> },
+    { id: 'favorites', label: '즐겨찾기', icon: <Star size={14} /> },
     { id: 'vision_samples', label: '비전 샘플', icon: <Bot size={14} /> },
     { id: 'grimoire', label: 'AI 도감', icon: <BookOpen size={14} /> },
   ];
@@ -345,7 +364,7 @@ export function QrTestDrawer({
               aria-controls="deck-panel"
               tabIndex={tab === id ? 0 : -1}
               className={tab === id ? 'active' : ''}
-              onClick={() => { setTab(id); setScanError(''); }}
+              onClick={() => { setTab(id); setScanError(''); resetFilter(); }}
               onKeyDown={event => {
                 const n = tabs.length;
                 const next = event.key === 'ArrowRight' ? (index + 1) % n
@@ -363,9 +382,28 @@ export function QrTestDrawer({
           ))}
         </div>
 
-        <div key={tab} className="drawer-body" role="tabpanel" id="deck-panel"
+        {showFilter && (
+          <div className="deck-filter">
+            <label>
+              <Search size={16} />
+              <input type="search" aria-label="현재 덱 검색" placeholder="이름·효과·코드 검색" value={query}
+                onChange={event => setQuery(event.target.value)} />
+              <span role="status">{count}장</span>
+            </label>
+            {COLORS.map(c => <button key={c} type="button" aria-label={`${ELEMENT_NAMES[c]} 카드 필터`}
+              aria-pressed={color === c} onClick={() => setColor(color === c ? null : c)}>
+              <ElementEmblem color={c} size={22} />
+            </button>)}
+          </div>
+        )}
+        <div key={tab} className="drawer-body" role="tabpanel" id="deck-panel" ref={list}
           aria-labelledby={`deck-tab-${tab}`} tabIndex={0}>
-          {tab === 'vision_samples' ? (
+          {showFilter && !count ? (
+            <div className="grimoire-empty">
+              <strong>조건에 맞는 카드가 없습니다.</strong>
+              <button type="button" className="btn-ghost" onClick={resetFilter}>필터 지우기</button>
+            </div>
+          ) : tab === 'vision_samples' ? (
             <div className="vision-samples-grid">
               {VISION_SAMPLES.map((sample) => (
                 <div
@@ -424,7 +462,7 @@ export function QrTestDrawer({
                     )}
                   </div>
                   <div className="card-sim-grid">
-                    {grimoire.map((card) => (
+                    {filteredGrimoire.map((card) => (
                       <div key={card.id} className={`sim-card sim-${card.color}`}>
                         <div className="sim-card-top">
                           <span className="sim-code">×{card.timesUsed} 사용</span>
@@ -460,18 +498,27 @@ export function QrTestDrawer({
             </div>
           ) : (
             <>
-              {tab === 'runes' && (
+              {tab === 'favorites' && cards.length === 0 && (
+                <div className="grimoire-empty">
+                  <Star size={22} />
+                  <strong>현재 편성에 즐겨찾기가 없습니다.</strong>
+                  <p>탐구자 카드와 랜턴, 발견한 룬의 별을 누르면 이곳에 모입니다.</p>
+                </div>
+              )}
+              {tab === 'runes' && !query && !color && (
                 <RuneCollection found={runes} onPick={word => {
                   setManualInput(word);
                   setScanError('');
                   form.current?.scrollIntoView({ block: 'nearest' });
                 }} />
               )}
-              {cards.length > 0 && (
+              {filteredCards.length > 0 && (
                 <div className="card-sim-grid">
-                  {cards.map(card => (
+                  {filteredCards.map(card => (
                     <DeckCard key={card.id} card={card} onPlay={play}
-                      onPreview={tab === 'runes' ? undefined : setSelectedQrCard} />
+                      favorite={favorites.includes(card.id)}
+                      onFavorite={() => setFavorites(toggleFavorite(favorites, card.id))}
+                      onPreview={card.id.startsWith('RUNE_') ? undefined : setSelectedQrCard} />
                   ))}
                 </div>
               )}

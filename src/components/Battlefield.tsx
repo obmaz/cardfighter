@@ -1,4 +1,5 @@
-import { BookOpen, ChevronRight, HelpCircle, Layers, Shield, Sparkles, Swords, Undo2, Volume2, VolumeX } from 'lucide-react';
+import { useLayoutEffect, useRef } from 'react';
+import { BookOpen, ChevronRight, Gem, HelpCircle, Layers, Redo2, Shield, Sparkles, Swords, Undo2, Volume2, VolumeX } from 'lucide-react';
 import { getScaledBossStats, GAUNTLET_ORDER } from '../data/bosses';
 import { estimateBossCounter, getPhaseAdvanceLabel, SYNERGY_BUTTON_LABEL } from '../engine/combatEngine';
 import { COLOR_NAMES, ELEMENTS } from '../engine/battleHand';
@@ -10,8 +11,9 @@ import type { GameState } from '../types/game';
 
 interface BattleProps {
   game: GameState;
-  status: { text: string; isError?: boolean } | null;
+  status: { text: string; isError?: boolean; discovery?: boolean; impactId?: number } | null;
   canUndo: boolean;
+  canRedo: boolean;
   muted: boolean;
   busy: boolean;
   onMenu: () => void;
@@ -23,6 +25,7 @@ interface BattleProps {
   onPlay: (code: string) => void;
   onSynergy: () => void;
   onUndo: () => void;
+  onRedo: () => void;
   onAdvance: () => void;
 }
 
@@ -33,6 +36,7 @@ function BossHealth({ game, onHelp }: Pick<BattleProps, 'game' | 'onHelp'>) {
     <button type="button" className="raid-boss" onClick={onHelp} title="보스 기믹과 원소 반응 보기">
       <span className="raid-boss-name">{boss.name}{boss.phase === 2 && <small>각성</small>}</span>
       <span className="raid-track">
+        <i className="raid-loss" aria-hidden="true" style={{ width: `${100 * boss.hp / boss.maxHp}%` }} />
         <i style={{ width: `${100 * boss.hp / boss.maxHp}%` }} />
         {boss.phase === 1 && <b style={{ left: `${100 * threshold / boss.maxHp}%` }} />}
         <strong>{boss.hp} / {boss.maxHp}</strong>
@@ -67,11 +71,13 @@ function Team({ game, busy, onInfo, onPlay, onSynergy }: BattleProps) {
         ))}
       </div>
       <button className="raid-vitals" type="button" onClick={onInfo} aria-label={`팀 체력 ${game.teamHp}/${game.maxTeamHp} · 방어 ${game.teamProtection} · 전술 정보`}>
-        <span><RubyHeart size={30} /><strong>{game.teamHp}</strong> / {game.maxTeamHp}</span>
+        <span data-hurt={game.logs[0]?.qrCode === 'BOSS_COUNTER' && game.logs[0].round === game.round && game.logs[0].damageDealt > 0}>
+          <RubyHeart size={30} /><strong>{game.teamHp}</strong> / {game.maxTeamHp}
+        </span>
         <span><Shield size={18} /> {game.teamProtection}</span>
       </button>
       <button type="button" className="raid-ult" data-ready={charged} disabled={!charged || !ready}
-        title="공명 100%에 보스 관통 10 · 팀 방어 +3" onClick={onSynergy}>
+        title="공명 100%에 보스 관통 10 · 팀 방어 +3 (L)" aria-keyshortcuts="L" onClick={onSynergy}>
         <i style={{ width: `${game.synergyGauge}%` }} />
         <Sparkles size={17} /><strong>{charged ? SYNERGY_BUTTON_LABEL : '공명'}</strong><span>{game.synergyGauge}%</span>
       </button>
@@ -79,7 +85,7 @@ function Team({ game, busy, onInfo, onPlay, onSynergy }: BattleProps) {
   );
 }
 
-function Commands({ game, onDeck, canUndo, onUndo, onInfo, onAdvance }: BattleProps) {
+function Commands({ game, busy, onDeck, canUndo, onUndo, canRedo, onRedo, onInfo, onAdvance }: BattleProps) {
   const { boss } = game;
   const turn = turnProgress(game);
   const ready = game.phase === 'coop_turn';
@@ -95,11 +101,12 @@ function Commands({ game, onDeck, canUndo, onUndo, onInfo, onAdvance }: BattlePr
         </span>
         <strong>{ready ? net : game.logs.find(l => l.qrCode === 'BOSS_COUNTER')?.damageDealt ?? 0}</strong>
       </button>
-      <div className="raid-tools">
-        <button type="button" onClick={onDeck} title="카드 덱과 룬 도감"><Layers />카드 덱</button>
+      <div className="raid-tools" data-redo={canRedo}>
+        <button type="button" onClick={onDeck} title="카드 덱과 룬 도감 (D)" aria-label="카드 덱" aria-keyshortcuts="D"><Layers /><span>카드 덱</span></button>
         <button type="button" onClick={onUndo} disabled={!canUndo || !ready} title="되돌리기 (Ctrl+Z)" aria-label="되돌리기"><Undo2 /></button>
+        {canRedo && <button type="button" onClick={onRedo} disabled={!ready} title="다시 실행 (Ctrl+Shift+Z)" aria-label="다시 실행"><Redo2 /></button>}
       </div>
-      <button type="button" onClick={onAdvance} className="raid-next" data-active={!ready || !turn.remaining}>
+      <button type="button" onClick={onAdvance} disabled={busy} className="raid-next" data-active={!ready || !turn.remaining} aria-keyshortcuts="N" title={`${next} (N)`}>
         {next}<ChevronRight />
       </button>
     </section>
@@ -110,12 +117,38 @@ export function Battlefield(props: BattleProps) {
   const { game, muted, status, onInfo, onMute, onMenu, onHelp } = props;
   const { boss } = game;
   const hit = game.logs[0];
+  const impact = hit && status?.impactId === hit.id ? hit : null;
+  const quote = impact && game.effectQueue.some(e => e.id >= impact.id &&
+    ['phase_two', 'boss_stagger', 'chain_finisher', 'elemental_reaction', 'synergy_ultimate'].includes(e.kind))
+    ? boss.lastBark : null;
+  const origin = useRef<DOMRect | null>(null);
+  const trail = useRef<SVGSVGElement>(null);
+  useLayoutEffect(() => {
+    const svg = trail.current;
+    if (!svg || !impact || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const start = origin.current ?? svg.parentElement?.querySelector('.raid-reader')?.getBoundingClientRect();
+    origin.current = null;
+    if (!start) return;
+    const { left, top, width, height } = svg.getBoundingClientRect();
+    const x = start.left + start.width / 2 - left, y = start.top + start.height / 3 - top;
+    const cx = width / 2, cy = height * (width > height ? .424 : .4);
+    const bend = (x < cx ? -1 : 1) * Math.min(width * .13, 95);
+    svg.querySelectorAll('path').forEach(path => {
+      path.setAttribute('d', `M ${x} ${y} Q ${x + bend} ${cy} ${cx} ${cy}`);
+    });
+  }, [impact]);
   const rolling = game.phase === 'coop_turn' && hit?.round === game.round && hit.id === game.lastDiceRoll?.id;
   return (
-    <main className="raid-stage" aria-label="Aetheria 보스 레이드">
+    <main className="raid-stage" aria-label="Aetheria 보스 레이드" onClickCapture={event => {
+      const button = (event.target as Element).closest('.raid-card, .raid-ult, .raid-finishes button, .raid-party button[data-charged=true]');
+      origin.current = button?.getBoundingClientRect() ?? null;
+    }}>
       <div className="raid-scene">
         <BossViewportPixi boss={boss} effectQueue={game.effectQueue} lastDiceRoll={rolling ? game.lastDiceRoll : null} />
       </div>
+      {impact && <svg ref={trail} key={impact.id} className="cast-trail" data-color={impact.resolvedColor} aria-hidden="true">
+        <path pathLength="1" /><path pathLength="1" />
+      </svg>}
       <button type="button" className="raid-round" onClick={onInfo} aria-label={`라운드 ${game.round}/${game.maxRounds} · 전술 정보`}>
         <HourglassIcon size={50} />
         <span><small>{game.gauntletMode ? `보스 ${game.gauntletStage + 1}/${GAUNTLET_ORDER.length}` : 'ROUND'}</small>
@@ -134,7 +167,16 @@ export function Battlefield(props: BattleProps) {
         {boss.isUnstable && <span>불안정 ×1.5</span>}
         {boss.challenges.length > 0 && <button type="button" onClick={onInfo}><BookOpen size={14} />방해 {boss.challenges.length}</button>}
       </div>
-      {status && <div className="raid-feedback" key={game.nextEventId + status.text} role="status" data-error={status.isError}>{status.text}</div>}
+      {status && <div key={game.nextEventId + status.text}>
+        <div className="raid-feedback" role="status" data-quote={!!quote}
+          data-error={status.isError} data-discovery={status.discovery}>
+          {status.discovery && <Gem size={20} aria-hidden="true" />}{status.text}
+        </div>
+        {quote && <div className="raid-feedback boss-quote">
+          <img src={`./assets/${boss.id}.jpg`} alt={boss.name} />
+          <span>“{quote}”</span>
+        </div>}
+      </div>}
       <Team {...props} />
       <BattleHand {...props} />
       <Commands {...props} />

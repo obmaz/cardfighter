@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { loadAiConfig } from '../../ai/visionAgent';
 import { clearAiGrimoire, loadAiGrimoire, recordAiCardToGrimoire } from '../aiGrimoire';
-import { loadRaidCodex } from '../raidCodex';
+import { loadRaidCodex, victoryMilestone } from '../raidCodex';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -30,4 +30,14 @@ it('can record, reuse and clear cards with browser storage unavailable', () => {
   expect(recordAiCardToGrimoire(action)[0].timesUsed).toBe(2);
   clearAiGrimoire();
   expect(loadAiGrimoire()).toEqual([]);
+});
+
+it('distinguishes a first clear, score record, faster run and tie', () => {
+  const record = { bossId: 'kalos_prime', clears: 3, bestRank: 'S', bestRounds: 3,
+    bestScore: 150, updatedAt: '2026', lastRelicId: 'aegis_core' } as const;
+  expect(victoryMilestone(undefined, 160, 3)).toBe('첫 토벌');
+  expect(victoryMilestone(record, 158, 3)).toBe('최고 점수 갱신 +8점');
+  expect(victoryMilestone(record, 145, 2)).toBe('최단 기록 갱신 · 2라운드');
+  expect(victoryMilestone(record, 150, 3)).toBe('최고 점수 동점');
+  expect(victoryMilestone(record, 148, 3)).toBe('최고 기록까지 2점');
 });

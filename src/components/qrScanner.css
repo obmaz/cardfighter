@@ -36,6 +36,14 @@
   font-size: 14px;
 }
 
+.reader-history {
+  margin-left: auto;
+  display: flex;
+  gap: 6px;
+  padding-right: 8px;
+  border-right: 1px solid var(--border-subtle);
+}
+
 .reader-info {
   display: grid;
   justify-items: center;
@@ -65,6 +73,17 @@
 .reader-info .status-err {
   color: #fca5a5;
 }
+.reader-shields, .reader-shields span {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 3px;
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.reader-shields { gap: 12px; flex-wrap: wrap; }
+.reader-shields [data-weak=true] { color: var(--gold); }
 
 .reader-tools {
   display: grid;
@@ -140,4 +159,36 @@
   .reader-info {
     align-content: center;
   }
+}
+
+.reader-confirm {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  grid-column: 1 / -1;
+  cursor: pointer;
+  min-height: 32px;
+  font-size: 13px;
+  color: #cddff3;
+}
+.reader-confirm input { accent-color: var(--amber); width: 18px; height: 18px; margin: 0; }
+.card-reader.scan-pulse[data-scan] {
+  --scan-light: #62ffc2;
+  border-color: var(--scan-light);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--scan-light) 28%, transparent);
+}
+.card-reader.scan-pulse[data-scan=error] { --scan-light: #ff817e; }
+.card-reader.scan-pulse[data-scan] :is(.vision-reticle, .reticle-corner) { border-color: var(--scan-light); }
+@media (prefers-reduced-motion: no-preference) {
+  .card-reader.scan-pulse .vision-reticle::after {
+    content: "";
+    position: absolute;
+    inset: 0 1% auto;
+    height: 2px;
+    background: var(--scan-light);
+    box-shadow: 0 0 8px var(--scan-light);
+    animation: reader-sweep .5s ease-out both;
+  }
+  @keyframes reader-sweep { to { top: 100%; opacity: 0; } }
 }

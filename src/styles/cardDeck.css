@@ -70,7 +70,26 @@ dialog.card-deck-dialog {
 
 .card-deck-dialog .drawer-tabs {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+@media (max-width: 639px) {
+  #deck-tab-favorites { grid-column: span 2; }
+}
+@media (max-width: 399px) {
+  .drawer-tabs button:not(#deck-tab-favorites) svg { display: none; }
+}
+.card-deck-dialog .favorite-toggle {
+  display: grid;
+  place-items: center;
+  flex: 0 0 40px;
+  color: #b5c5dc;
+  border-radius: 6px;
+  background: #0e1626;
+}
+.card-deck-dialog .favorite-toggle[aria-pressed=true] { color: #ffd262; background: #4e371b; }
+@media (prefers-reduced-motion: no-preference) {
+  .favorite-toggle[aria-pressed=true]:focus svg { animation: star-pick .35s ease-out; }
+  @keyframes star-pick { 45% { transform: scale(1.3) rotate(25deg); } }
 }
 
 .card-deck-dialog .drawer-tabs button {
@@ -212,7 +231,7 @@ dialog.card-deck-dialog {
 
 @media (min-width: 640px) {
   .card-deck-dialog .drawer-tabs {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-template-columns: repeat(7, minmax(0, 1fr));
   }
 
   .card-deck-dialog .drawer-panel {
@@ -231,4 +250,29 @@ dialog.card-deck-dialog {
     overflow: visible;
     flex-shrink: 0;
   }
+}
+
+.deck-filter {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) repeat(3, 40px);
+  gap: 4px;
+}
+.deck-filter label, .deck-filter button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: #0b1221;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  color: #cbd5e1;
+}
+.deck-filter label { padding-inline: 8px; }
+.deck-filter label span { white-space: nowrap; font-size: 12px; }
+.deck-filter input { min-width: 0; flex: 1; font-size: 16px; color: white; background: none; border: none; padding: 4px 0; }
+.deck-filter input::placeholder { font-size: 12px; color: #afbfd5; }
+.deck-filter button[aria-pressed=true] { border-color: #ffdc84; background: #513315; }
+@media (max-width: 359px) {
+  .deck-filter label svg { display: none; }
+  .deck-filter label { padding-inline: 4px; gap: 2px; }
 }

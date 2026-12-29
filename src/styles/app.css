@@ -992,42 +992,6 @@ button:disabled {
   gap: 6px;
 }
 
-.color-choice-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
-  gap: 8px;
-}
-
-.choice-btn {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  padding: 12px 8px;
-  border-radius: 10px;
-  font-weight: 700;
-  color: #fff;
-}
-
-.choice-btn small {
-  font-weight: 400;
-  font-size: 11px;
-  opacity: 0.85;
-}
-
-.choice-red {
-  background: rgba(255, 77, 79, 0.25);
-  border: 1px solid var(--red);
-}
-.choice-green {
-  background: rgba(54, 211, 153, 0.25);
-  border: 1px solid var(--green);
-}
-.choice-blue {
-  background: rgba(56, 189, 248, 0.25);
-  border: 1px solid var(--blue);
-}
-
 .drawer-panel {
   background: #0f172a;
   border: 1px solid var(--border-subtle);

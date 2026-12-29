@@ -1,8 +1,34 @@
 import type { BaseColor, CombatEffectEvent, TemporalStance } from '../types/game';
+import { isIntegerInRange, isRecord, readStoredJson, writeStoredJson } from '../storage';
+
+const SOUND_KEY = 'aetheria_sound_v1';
 
 class SoundEngine {
   private ctx: AudioContext | null = null;
-  public muted = false;
+  private master: GainNode | null = null;
+  private level = 60;
+  private muted = false;
+
+  constructor() {
+    const stored = readStoredJson(SOUND_KEY);
+    if (!isRecord(stored)) return;
+    if (typeof stored.level === 'number' && isIntegerInRange(stored.level, 1, 100)) this.level = stored.level;
+    this.muted = stored.muted === true;
+  }
+
+  get volume() { return this.muted ? 0 : this.level; }
+
+  setVolume(value: number) {
+    if (!isIntegerInRange(value, 0, 100)) return;
+    this.muted = value === 0;
+    if (value) this.level = value;
+    if (this.master && this.ctx) {
+      this.master.gain.setTargetAtTime(value / 100, this.ctx.currentTime, .01);
+    }
+    writeStoredJson(SOUND_KEY, { muted: this.muted, level: this.level });
+  }
+
+  toggleMute() { this.setVolume(this.muted ? this.level : 0); }
 
   private ensureContext(): AudioContext | null {
     if (this.muted) return null;
@@ -14,6 +40,9 @@ class SoundEngine {
           .webkitAudioContext;
       if (!AudioCtx) return null;
       this.ctx = new AudioCtx();
+      this.master = this.ctx.createGain();
+      this.master.gain.value = this.volume / 100;
+      this.master.connect(this.ctx.destination);
     }
     if (this.ctx.state === 'suspended') {
       void this.ctx.resume();
@@ -30,7 +59,7 @@ class SoundEngine {
     delay = 0,
   ) {
     const ctx = this.ensureContext();
-    if (!ctx) return;
+    if (!ctx || !this.master) return;
 
     const now = ctx.currentTime + delay;
     const osc = ctx.createOscillator();
@@ -44,13 +73,14 @@ class SoundEngine {
     gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
 
     osc.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(this.master);
     osc.start(now);
     osc.stop(now + duration + 0.02);
   }
 
-  public playScanBeep() {
-    this.playTone(880, 1320, 0.08, 'sine', 0.12);
+  public playScanBeep(rejected = false) {
+    if (rejected) this.playTone(310, 135, .16, 'triangle', .14);
+    else this.playTone(880, 1320, 0.08, 'sine', 0.12);
   }
 
   public playAttributeHit(color: BaseColor | 'lantern' | 'void', isBoost = false) {
@@ -153,7 +183,8 @@ class SoundEngine {
         this.playAttributeHit('lantern', false);
         break;
       case 'boss_counter':
-        this.playBossCounter();
+        if (ev.amount) this.playBossCounter();
+        else this.playTone(480, 1020, .2, 'sine', .12);
         break;
       case 'dice_roll':
         this.playDiceRoll();

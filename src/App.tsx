@@ -13,6 +13,7 @@ import {
   Swords,
   Trophy,
   Undo2,
+  Redo2,
   Volume2,
   VolumeX,
   X,
@@ -45,6 +46,7 @@ import {
   computeRaidGrade,
   loadRaidCodex,
   recordVictoryToCodex,
+  victoryMilestone,
 } from './engine/raidCodex';
 import {
   clearAiGrimoire,
@@ -59,11 +61,12 @@ import {
   saveAiConfig,
   type AiAgentConfig,
 } from './ai/visionAgent';
+import { CardForecast } from './components/CardForecast';
 import { Battlefield } from './components/Battlefield';
 import { PrintDeck } from './components/PrintDeck';
 import { turnProgress } from './engine/turnPath';
-import { rememberRune } from './engine/runes';
-import { battleTip, COLOR_NAMES as COLOR_KO } from './engine/battleHand';
+import { loadRunes, rememberRune, RUNES } from './engine/runes';
+import { battleTip, COLOR_NAMES as COLOR_KO, findRescue, hitSummary } from './engine/battleHand';
 import { QrVisionScanner } from './components/QrVisionScanner';
 import { QrTestDrawer } from './components/QrTestDrawer';
 import { AiSettingsModal } from './components/AiSettingsModal';
@@ -99,6 +102,24 @@ const PHASE_LABEL: Record<RoundPhase, string> = {
 
 const AI_READING = 'AI 에이전트가 카드를 읽고 있습니다...';
 
+function VictoryHighlight({ game, score, record }: {
+  game: GameState; score: number; record?: BossClearRecord;
+}) {
+  // The codex is updated just after this result opens. Keep the pre-win comparison.
+  const [milestone] = useState(() => victoryMilestone(record, score, game.round));
+  const hit = game.logs[0];
+  return (
+    <div className="victory-highlight">
+      <img src={`./assets/card_${hit.resolvedColor}.jpg`} alt="" />
+      <div>
+        <small><Trophy size={14} />{milestone}</small>
+        <strong>결정타 · {hit.cardName}</strong>
+        <span>{hitSummary(hit)}　최대 피해 {game.stats.maxSingleHit}</span>
+      </div>
+    </div>
+  );
+}
+
 export function App() {
   const [bossId, setBossId] = useState<BossId>('vainglory_core');
   const [p1Seeker, setP1Seeker] = useState<SeekerId>('khor');
@@ -107,14 +128,18 @@ export function App() {
   const [difficulty, setDifficulty] = useState<DifficultyTier>('normal');
   const [gauntletMode, setGauntletMode] = useState(false);
 
-  const { game, undoStack, session, setGame, undo } = useRaidSession();
+  const { game, undoStack, redoStack, session, setGame, move } = useRaidSession();
   const handleUndo = useCallback(() => {
-    if (undo()) {
+    if (move('undo')) {
       sfx.playUndo();
       setScanStatus({ text: '직전 행동을 되돌렸습니다.' });
     }
-  }, [undo]);
-  const [muted, setMuted] = useState(false);
+  }, [move]);
+  const handleRedo = useCallback(() => {
+    if (move('redo')) setScanStatus({ text: '직전 행동을 다시 적용했습니다.' });
+  }, [move]);
+  const [volume, setVolume] = useState(sfx.volume);
+  const muted = volume === 0;
   const [printOpen, setPrintOpen] = useState(false);
   const [dangerOpen, setDangerOpen] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -148,6 +173,8 @@ export function App() {
   const [scanStatus, setScanStatus] = useState<{
     text: string;
     isError?: boolean;
+    discovery?: boolean;
+    impactId?: number;
   } | null>(null);
 
   useEffect(() => {
@@ -160,9 +187,10 @@ export function App() {
 
   const advance = useCallback((confirmed = false) => {
     const current = session.current.game;
-    if (current.pendingColorChoice) return;
+    if (current.pendingColorChoice || analysis.current) return;
     if (current.phase === 'coop_turn' && !confirmed &&
-        estimateBossCounter(current.boss, current.teamProtection).net >= current.teamHp) {
+        (current.round === current.maxRounds ||
+          estimateBossCounter(current.boss, current.teamProtection).net >= current.teamHp)) {
       setDangerOpen(true);
       return;
     }
@@ -173,20 +201,34 @@ export function App() {
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.repeat || document.querySelector('dialog[open]')) return;
+      if (e.defaultPrevented || e.repeat || e.isComposing || e.altKey || document.querySelector('dialog[open]')) return;
       const target = e.target as HTMLElement | null;
-      if (target?.matches('input, select, textarea, [contenteditable]')) return;
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !e.shiftKey) {
-        e.preventDefault();
-        handleUndo();
-      } else if (e.code === 'Space' && !target?.closest('button')) {
+      if (target?.closest('input, select, textarea, [contenteditable]')) return;
+      if (e.ctrlKey || e.metaKey) {
+        if (e.code === 'KeyZ' || e.code === 'KeyY') {
+          e.preventDefault();
+          if (e.shiftKey || e.code === 'KeyY') handleRedo();
+          else handleUndo();
+        }
+        return;
+      }
+      if (e.shiftKey || aiBusy) return;
+      if (e.code === 'Space' && !target?.closest('button')) {
         e.preventDefault();
         advance();
+        return;
       }
+      // Use the active button so disabled and absent cards cannot be played.
+      const key = /^(?:Digit|Numpad|Key)([123SDPNL])$/.exec(e.code)?.[1];
+      if (!key) return;
+      const action = document.querySelector<HTMLButtonElement>(`.raid-stage button[aria-keyshortcuts="${key}"]:enabled`);
+      if (!action) return;
+      e.preventDefault();
+      action.click();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [advance, handleUndo]);
+  }, [advance, handleUndo, handleRedo, aiBusy]);
 
   const turn = turnProgress(game);
   const lanternReady = game.players.some(p => p.lanternCharged);
@@ -209,7 +251,8 @@ export function App() {
       setScanStatus({ text: result.error, isError: true });
       return;
     }
-    setScanStatus({ text: `[${source}] ${action.cardName} → ${action.skillTitle} (${result.state.logs[0].damageDealt})` });
+    const hit = result.state.logs[0];
+    setScanStatus({ text: `[${source}] ${action.skillTitle || action.cardName} · ${hitSummary(hit)}`, impactId: hit.id });
   }, [session, setGame]);
 
   const handleCaptureForAi = async (imageDataUrl: string, sampleColor?: AiCardAction['color']) => {
@@ -244,9 +287,8 @@ export function App() {
   }, []);
 
   const handleToggleMute = () => {
-    const next = !muted;
-    sfx.muted = next;
-    setMuted(next);
+    sfx.toggleMute();
+    setVolume(sfx.volume);
   };
 
   const openSetup = () => {
@@ -314,8 +356,8 @@ export function App() {
       const reaction = result.state.lastReaction;
       const bonus = !turnProgress(before).bonus && turnProgress(result.state).bonus;
       const title = bonus ? `${bonus} +1장` : reaction?.id === hit.id ? reaction.title : hit.isBoost ? '부스트' : '';
-      const prefix = found ? '새 룬 발견! ' : title ? `${title} · ` : '';
-      setScanStatus({ text: `${prefix}${hit.cardName} · 피해 ${hit.damageDealt}` });
+      const prefix = found ? `새 룬 발견! ${loadRunes().length}/${RUNES.length} · ` : title ? `${title} · ` : '';
+      setScanStatus({ text: `${prefix}${hit.cardName} · ${hitSummary(hit)}`, discovery: found, impactId: hit.id });
     }
     return result.error;
   };
@@ -324,13 +366,7 @@ export function App() {
     const result = triggerSynergyUltimate(session.current.game);
     setGame(result.state, result.error ? 'keep' : 'push');
     setScanStatus(result.error ? { text: result.error, isError: true }
-      : { text: `성좌 공명! 관통 ${result.state.logs[0].damageDealt} · 팀 방어 +3` });
-  };
-
-  const handleColorPick = (color: BaseColor) => {
-    const pending = game.pendingColorChoice;
-    if (!pending) return;
-    handleScanCode(pending.qrCode, color);
+      : { text: `성좌 공명! 관통 ${result.state.logs[0].damageDealt} · 팀 방어 +3`, impactId: result.state.logs[0].id });
   };
 
   const cancelColorChoice = () => {
@@ -342,6 +378,7 @@ export function App() {
   const activeRelic = RELIC_CATALOG[game.relicId];
   const scaledCurrentBoss = getScaledBossStats(game.boss.id, game.difficulty);
   const counterEst = estimateBossCounter(game.boss, game.teamProtection);
+  const rescue = dangerOpen ? findRescue(game) : null;
   const scanHint = `보스 HP ${game.boss.hp} · 남은 카드 ${turn.remaining}장 · 반격 ${counterEst.net}`;
   const raidGrade =
     game.phase === 'victory' || game.phase === 'defeat'
@@ -359,6 +396,7 @@ export function App() {
     <div className="fantasy-app-bg">
       <Battlefield
         game={game} status={scanStatus} muted={muted} busy={aiBusy} canUndo={undoStack.length > 0}
+        canRedo={redoStack.length > 0} onRedo={handleRedo}
         onHelp={() => setHelpOpen(true)} onInfo={() => setInfoOpen(true)}
         onMenu={() => setMenuOpen(true)} onMute={handleToggleMute}
         onScan={() => { setScanStatus(null); setScanSheetOpen(true); }}
@@ -369,13 +407,28 @@ export function App() {
       {printOpen && <PrintDeck players={game.players} onClose={() => setPrintOpen(false)} />}
 
       {dangerOpen && (
-        <RaidDialog label="치명적인 반격" className="modal-backdrop" onClose={() => setDangerOpen(false)}>
-          <div className="choice-modal">
+        <RaidDialog label={game.round === game.maxRounds ? '마지막 라운드' : '치명적인 반격'}
+          className="modal-backdrop" onClose={() => setDangerOpen(false)}>
+          <div className="choice-modal raid-warning">
             <h3>지금 턴을 끝내면 패배합니다</h3>
-            <p>남은 체력 {game.teamHp} · 예상 반격 {counterEst.net}</p>
-            <p>보호막을 깨거나 방어를 올리면 피해가 줄어듭니다. 되돌리기로 카드 순서도 바꿀 수 있어요.</p>
+            <p>{game.round === game.maxRounds ? `마지막 라운드 · 보스 체력 ${game.boss.hp}`
+              : `남은 체력 ${game.teamHp} · 예상 반격 ${counterEst.net}`}</p>
+            {rescue ? (
+              <button type="button" className="rescue-play" onClick={() => {
+                setDangerOpen(false);
+                if (rescue.id === 'SYNERGY_ULTIMATE') handleTriggerSynergy();
+                else handleScanCode(rescue.id);
+              }}>
+                <Sparkles size={20} />
+                <span><strong>{rescue.name} 사용</strong>
+                  <small>{rescue.lethal ? '이번 공격으로 확정 처치' : `바로 턴을 끝내도 체력 최소 ${rescue.minHp} 남음`}</small>
+                </span>
+              </button>
+            ) : <p>다른 카드를 스캔하거나 직전 행동을 되돌려 공격 순서를 바꿔 보세요.</p>}
             <div className="result-actions">
-              <button type="button" className="btn-phase-next" onClick={() => setDangerOpen(false)}>다시 선택</button>
+              <button type="button" data-initial-focus className="btn-phase-next" onClick={() => setDangerOpen(false)}>다시 선택</button>
+              {!rescue && !!undoStack.length && <button type="button" className="btn-ghost"
+                onClick={() => { setDangerOpen(false); handleUndo(); }}>되돌리기</button>}
               <button type="button" className="btn-ghost" onClick={() => advance(true)}>턴 종료</button>
             </div>
           </div>
@@ -495,16 +548,19 @@ export function App() {
                 </span>
               </button>
 
-              <button type="button" className="menu-item" onClick={handleToggleMute}>
-                {muted ? (
-                  <VolumeX size={18} className="menu-icon" />
-                ) : (
-                  <Volume2 size={18} className="menu-icon" />
-                )}
-                <span className="menu-item-text">
+              <div className="menu-item sound-options">
+                <button type="button" onClick={handleToggleMute}>
+                  {muted ? <VolumeX size={18} className="menu-icon" /> : <Volume2 size={18} className="menu-icon" />}
                   <strong>사운드 {muted ? '켜기' : '끄기'}</strong>
-                </span>
-              </button>
+                </button>
+                <input type="range" min="0" max="100" step="1" aria-label="효과음 크기"
+                  aria-valuetext={`${volume}%`} value={volume}
+                  onChange={event => {
+                    sfx.setVolume(event.target.valueAsNumber);
+                    setVolume(sfx.volume);
+                  }} />
+                <span>{volume}%</span>
+              </div>
 
               <button
                 type="button"
@@ -532,6 +588,12 @@ export function App() {
           >
             <div className="sheet-head">
               <h3>카드 스캔</h3>
+              <div className="reader-history">
+                <button type="button" className="sheet-close" aria-label="되돌리기" title="되돌리기"
+                  disabled={aiBusy || !undoStack.length} onClick={handleUndo}><Undo2 size={17} /></button>
+                <button type="button" className="sheet-close" aria-label="다시 실행" title="다시 실행"
+                  disabled={aiBusy || !redoStack.length} onClick={handleRedo}><Redo2 size={17} /></button>
+              </div>
               <button
                 type="button"
                 className="sheet-close"
@@ -543,12 +605,14 @@ export function App() {
             </div>
             <div className="scanner-sheet-body">
               <QrVisionScanner
+                game={game}
                 battleHint={scanHint}
-                scanTip={game.difficulty === 'abyss' ? battleTip(game)
-                  : `보호막  빨강 ${game.boss.shields.red}  ·  초록 ${game.boss.shields.green}  ·  파랑 ${game.boss.shields.blue}`}
-                onScan={(code, handsFree) => {
-                  const error = handleScanCode(code);
+                scanTip={!turn.remaining ? '남은 카드가 없어 충전된 랜턴만 쓸 수 있어요.'
+                  : game.difficulty === 'abyss' ? battleTip(game) : undefined}
+                onScan={(code, handsFree, color) => {
+                  const error = handleScanCode(code, color);
                   if (!handsFree && !error) setScanSheetOpen(false);
+                  return error;
                 }}
                 onCaptureForAi={(img, handsFree) => {
                   if (!handsFree) setScanSheetOpen(false);
@@ -802,7 +866,9 @@ export function App() {
                         <span className="feed-name">
                           {entry.isBoost ? '↳ ' : ''}
                           {entry.cardName}
-                          <small className="raid-log-note">{entry.note}</small>
+                          <small className="raid-log-note">
+                            {entry.shieldDamage != null && `${hitSummary(entry)} · `}{entry.note}
+                          </small>
                         </span>
                         <strong className="feed-val">
                           {entry.damageDealt > 0 ? `-${entry.damageDealt}` : '발동'}
@@ -878,34 +944,8 @@ export function App() {
       )}
 
       {game.pendingColorChoice && (
-        <RaidDialog label="속성 선택" className="modal-backdrop" onClose={cancelColorChoice} dismissOnBackdrop={false}>
-          <div className="choice-modal">
-            <h3>속성 선택</h3>
-            <p>
-              <strong>{game.pendingColorChoice.card.name}</strong> 카드의 속성을 고르세요.
-            </p>
-            <div className="color-choice-grid">
-              {game.pendingColorChoice.allowedColors.map((col) => (
-                <button
-                  key={col}
-                  type="button"
-                  className={`choice-btn choice-${col}`}
-                  onClick={() => handleColorPick(col)}
-                >
-                  {COLOR_KO[col]}
-                  <small>보호막 {game.boss.shields[col]}</small>
-                </button>
-              ))}
-            </div>
-            <button
-              type="button"
-              className="btn-ghost"
-              onClick={cancelColorChoice}
-            >
-              취소
-            </button>
-          </div>
-        </RaidDialog>
+        <CardForecast game={game} card={game.pendingColorChoice.card}
+          onPlay={handleScanCode} onClose={cancelColorChoice} />
       )}
 
       {helpOpen && (
@@ -917,6 +957,8 @@ export function App() {
             </h3>
             <p>매 턴 카드를 3장까지 쓰고 턴을 종료하세요. 같은 색 보호막을 먼저 깨고 남은 위력으로 본체를 공격합니다. 남은 보호막만큼 반격이 강해집니다.</p>
             <p>실물 QR은 카드 스캔으로 읽고, 화면의 카드도 눌러 쓸 수 있습니다. 일반 QR을 읽으면 전용 룬이 생깁니다.</p>
+            <p>피해 예측에서 세 카드의 피해와 반격을 비교하세요. 되돌린 뒤 다시 실행하면 주사위 결과도 그대로 돌아옵니다.</p>
+            <p className="cheat-rules-line">단축키　1 빨강 · 2 초록 · 3 파랑 · S 스캔 · D 덱 · P 피해 예측 · L 공명 · N 턴 진행 · Ctrl/⌘ + Z 되돌리기 · Ctrl/⌘ + Shift + Z 다시 실행</p>
             <div className="reaction-cheatsheet">
               <div className="cheat-pill cheat-melt">
                 <strong>빨강 + 파랑 = 과부하 융해</strong>
@@ -957,7 +999,7 @@ export function App() {
       )}
 
       {(game.phase === 'victory' || game.phase === 'defeat') && raidGrade && (
-        <RaidDialog label="레이드 결과" className="modal-backdrop">
+        <RaidDialog label="레이드 결과" className={`modal-backdrop raid-outcome-${game.phase}`}>
           <div className={`result-modal result-${game.phase}`}>
             <span className="modal-eyebrow">AETHERIA · 비전 보스 레이드</span>
             <div className="result-header-row">
@@ -972,6 +1014,7 @@ export function App() {
               </div>
             </div>
 
+            {game.phase === 'victory' && <VictoryHighlight game={game} score={raidGrade.score} record={bossRecord} />}
             {game.phase === 'defeat' && (
               <p className="raid-retry-tip">{game.difficulty === 'abyss'
                 ? '세 색을 화면 순서대로 이어 그로기를 노려보세요. 두 번째 라운드부터는 약점 선공으로 한 장을 더 쓸 수 있습니다.'
@@ -1026,8 +1069,7 @@ export function App() {
               <div className="codex-record-bar">
                 <Trophy size={13} className="accent-amber" />
                 <span>
-                  {game.boss.name} 코덱스 · {bossRecord.clears}회 토벌 · 최고{' '}
-                  <strong>{bossRecord.bestRank}랭크</strong> ({bossRecord.bestRounds}R)
+                  {bossRecord.clears}회 토벌 · 최고 <strong>{bossRecord.bestRank}랭크 {bossRecord.bestScore}점</strong> · 최단 {bossRecord.bestRounds}R
                 </span>
               </div>
             )}
