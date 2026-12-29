@@ -249,7 +249,7 @@ export function QrVisionScanner({
             }} />
           QR 공격 전 피해 확인
         </label>
-        <small>일반 QR은 룬이 됩니다. 사진에 QR이 없으면 설정한 비전 모드로 읽어요.</small>
+        <small>일반 QR은 룬으로, QR 없는 사진은 비전 모드로 읽어요.</small>
       </div>
     </div>
   );

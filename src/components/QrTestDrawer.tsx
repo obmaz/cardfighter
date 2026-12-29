@@ -1,7 +1,7 @@
 import { RaidDialog } from './RaidDialog';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import QRCode from 'qrcode';
-import { BookOpen, Bot, Gem, Play, Printer, QrCode, Search, Star, Trash2, X } from 'lucide-react';
+import { BookOpen, Bot, ChevronsUp, Dices, Gem, Play, Printer, QrCode, Search, Shield, Star, Swords, Trash2, X } from 'lucide-react';
 import { CARDS, getAllowedColors, getCardsForSeeker, SEEKER_ROSTER } from '../data/cards';
 import { loadRunes, runeForCode, RUNES } from '../engine/runes';
 import { favoriteCards, filterDeck, loadFavorites, toggleFavorite } from '../engine/deckFilter';
@@ -199,12 +199,12 @@ function DeckCard({ card, onPlay, onPreview, favorite, onFavorite }: {
         <span className="sim-code">{card.id}</span>
       </div>
       <strong className="sim-card-name">{card.name}</strong>
-      <span className="sim-stats">
-        위력 {card.power}
-        {card.boostValue > 0 && ` · 부스트 ${card.boostValue}`}
-        {card.protection > 0 && ` · 보호 ${card.protection}`}
-        {card.diceCount > 0 && ` · 주사위 ${card.diceCount}`}
-      </span>
+      <div className="sim-stats deck-stats">
+        <span><Swords />위력 <b>{card.power}</b></span>
+        {card.boostValue > 0 && <span><ChevronsUp />부스트 <b>{card.boostValue}</b></span>}
+        {card.protection > 0 && <span><Shield />보호 <b>{card.protection}</b></span>}
+        {card.diceCount > 0 && <span><Dices />주사위 <b>{card.diceCount}</b></span>}
+      </div>
       <div className="sim-card-desc">{card.description}</div>
       <div className="sim-card-actions">
         <button type="button" className="btn-sim-play" onClick={() => onPlay(card.id)}

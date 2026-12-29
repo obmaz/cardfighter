@@ -6,7 +6,8 @@ import {
   Gem,
   Heart,
   HelpCircle,
-  QrCode,
+  Layers,
+  SlidersHorizontal,
   RotateCcw,
   Printer,
   Sparkles,
@@ -62,6 +63,7 @@ import {
   type AiAgentConfig,
 } from './ai/visionAgent';
 import { CardForecast } from './components/CardForecast';
+import { ElementEmblem } from './components/FantasyIcons';
 import { Battlefield } from './components/Battlefield';
 import { PrintDeck } from './components/PrintDeck';
 import { turnProgress } from './engine/turnPath';
@@ -89,7 +91,7 @@ function getSeekerPortraitUrl(seekerId: SeekerId): string {
 }
 
 function getBossPortraitUrl(bossId: BossId): string {
-  return `./assets/${bossId}.jpg`;
+  return `./assets/${bossId}.png`;
 }
 
 const PHASE_LABEL: Record<RoundPhase, string> = {
@@ -101,6 +103,12 @@ const PHASE_LABEL: Record<RoundPhase, string> = {
 };
 
 const AI_READING = 'AI 에이전트가 카드를 읽고 있습니다...';
+
+const REACTION_GUIDE = [
+  { kind: 'melt', first: 'red', second: 'blue', title: '과부하 융해', detail: '위력 +3 · 각 보호막 -1' },
+  { kind: 'chrono', first: 'blue', second: 'green', title: '시간 균열', detail: '반격 -2 · 방어 +2 · 해제' },
+  { kind: 'shatter', first: 'red', second: 'green', title: '파쇄 치명타', detail: '위력 ×1.5 증폭' },
+] as const;
 
 function VictoryHighlight({ game, score, record }: {
   game: GameState; score: number; record?: BossClearRecord;
@@ -460,6 +468,7 @@ export function App() {
             </div>
             <div className="sheet-body menu-body">
               <div className="menu-brand-row">
+                <img src={getBossPortraitUrl(game.boss.id)} alt="" />
                 <span className="menu-brand">AETHERIA</span>
                 <span className="menu-brand-sub">
                   {game.boss.name} · R{game.round}/{game.maxRounds} · {PHASE_LABEL[game.phase]}
@@ -474,7 +483,7 @@ export function App() {
                   setInfoOpen(true);
                 }}
               >
-                <Sparkles size={18} className="menu-icon" />
+                <Swords size={18} className="menu-icon" />
                 <span className="menu-item-text">
                   <strong>전투 정보</strong>
                   <small>콤보 · 반격 예측 · 유물 · 최근 액션</small>
@@ -489,7 +498,7 @@ export function App() {
                   setDrawerOpen(true);
                 }}
               >
-                <QrCode size={18} className="menu-icon" />
+                <Layers size={18} className="menu-icon" />
                 <span className="menu-item-text">
                   <strong>카드 덱 / 룬 도감</strong>
                   <small>가상 카드 · 발견한 룬 · AI 도감</small>
@@ -511,7 +520,7 @@ export function App() {
                   openSetup();
                 }}
               >
-                <RotateCcw size={18} className="menu-icon" />
+                <SlidersHorizontal size={18} className="menu-icon" />
                 <span className="menu-item-text">
                   <strong>덱 / 유물</strong>
                   <small>보스·난이도·탐구자·유물 변경</small>
@@ -650,7 +659,7 @@ export function App() {
                   setDrawerOpen(true);
                 }}
               >
-                <Sparkles size={15} />
+                <Layers size={16} />
                 카드 덱
               </button>
               <button type="button" className="quick-action" onClick={openPrint}>
@@ -685,7 +694,7 @@ export function App() {
                     setDrawerOpen(true);
                   }}
                 >
-                  <Sparkles size={15} className="accent-amber" />
+                  <Layers size={16} />
                   카드 덱
                 </button>
                 <button
@@ -696,7 +705,7 @@ export function App() {
                     openSetup();
                   }}
                 >
-                  <RotateCcw size={15} />
+                  <SlidersHorizontal size={16} />
                   덱/유물
                 </button>
                 <button
@@ -904,6 +913,7 @@ export function App() {
                       className={`player-card player-${player.primaryColor}`}
                     >
                       <div className="player-identity">
+                        <img className="player-portrait" src={getSeekerPortraitUrl(player.seekerId)} alt="" />
                         <span className="player-slot-badge">P{player.slot + 1}</span>
                         <strong>{player.name.split(' ')[0]}</strong>
                         <span
@@ -961,26 +971,25 @@ export function App() {
         <RaidDialog label="보스 기믹" className="modal-backdrop" onClose={() => setHelpOpen(false)}>
           <div className="choice-modal help-modal" onClick={(e) => e.stopPropagation()}>
             <span className="modal-eyebrow">AETHERIA · 비전 보스 레이드</span>
-            <h3>
-              {game.boss.name} · {game.boss.subtitle}
-            </h3>
+            <div className="help-heading">
+              <img src={getBossPortraitUrl(game.boss.id)} alt="" />
+              <div><h3>{game.boss.name}</h3><span>{game.boss.subtitle}</span></div>
+              <button type="button" className="icon-btn" aria-label="닫기" onClick={() => setHelpOpen(false)}><X size={18} /></button>
+            </div>
             <p>매 턴 카드를 3장까지 쓰고 턴을 종료하세요. 같은 색 보호막을 먼저 깨고 남은 위력으로 본체를 공격합니다. 남은 보호막만큼 반격이 강해집니다.</p>
             <p>실물 QR은 카드 스캔으로 읽고, 화면의 카드도 눌러 쓸 수 있습니다. 일반 QR을 읽으면 전용 룬이 생깁니다.</p>
             <p>피해 예측에서 세 카드의 피해와 반격을 비교하세요. 되돌린 뒤 다시 실행하면 주사위 결과도 그대로 돌아옵니다.</p>
             <p className="cheat-rules-line">단축키　1 빨강 · 2 초록 · 3 파랑 · S 스캔 · D 덱 · P 피해 예측 · L 공명 · N 턴 진행 · Ctrl/⌘ + Z 되돌리기 · Ctrl/⌘ + Shift + Z 다시 실행</p>
             <div className="reaction-cheatsheet">
-              <div className="cheat-pill cheat-melt">
-                <strong>빨강 + 파랑 = 과부하 융해</strong>
-                <small>위력 +3 · 각 보호막 -1</small>
-              </div>
-              <div className="cheat-pill cheat-chrono">
-                <strong>파랑 + 초록 = 시간 균열</strong>
-                <small>반격 -2 · 방어 +2 · 해제</small>
-              </div>
-              <div className="cheat-pill cheat-shatter">
-                <strong>빨강 + 초록 = 파쇄 치명타</strong>
-                <small>위력 ×1.5 증폭</small>
-              </div>
+              {REACTION_GUIDE.map(({ kind, first, second, title, detail }) => (
+                <div className={`cheat-pill cheat-${kind}`} key={kind}>
+                  <span>
+                    <ElementEmblem color={first} size={19} />{COLOR_KO[first]} +
+                    <ElementEmblem color={second} size={19} />{COLOR_KO[second]}
+                  </span>
+                  <div><strong>{title}</strong><small>{detail}</small></div>
+                </div>
+              ))}
             </div>
             <p className="cheat-rules-line">
               {game.difficulty === 'abyss'
@@ -1090,7 +1099,7 @@ export function App() {
               game.gauntletStage < GAUNTLET_ORDER.length - 1 ? (
                 <button
                   type="button"
-                  className="btn-phase-next btn-gauntlet-next"
+                  className="btn-phase-next"
                   onClick={handleAdvanceGauntlet}
                 >
                   다음 보스 진격! ({game.gauntletStage + 2}/{GAUNTLET_ORDER.length})

@@ -109,12 +109,6 @@
   font-weight: 700;
 }
 
-.reader-tools .scan-icon-btn[aria-pressed='true'] {
-  color: #ffedb5;
-  background: #56380b;
-  border-color: var(--amber);
-}
-
 .reader-tools .scan-primary-btn {
   padding-inline: 4px;
 }
@@ -149,16 +143,29 @@
 
 @media (max-height: 520px) and (min-width: 490px) {
   .scanner-sheet-body .card-reader {
+    container-type: size;
     grid-template-columns: minmax(148px, 1fr) 292px;
     grid-template-rows: minmax(min-content, 1fr) auto;
   }
   .card-reader .qr-viewfinder-box {
     grid-row: 1 / 3;
-    min-height: 160px;
+    position: sticky;
+    top: 0;
+    align-self: start;
+    height: 100cqh;
   }
   .reader-info {
     align-content: center;
   }
+}
+@media (max-height: 400px) and (min-width: 490px) {
+  .scanner-sheet-body { padding-block: 5px; }
+  .reader-info { padding-top: 4px; gap: 2px; font-size: 12px; }
+  .reader-tools { padding: 4px 8px; gap: 3px; }
+  .reader-tools .scan-icon-btn { height: 40px; }
+  .reader-tools .scan-primary-btn { min-height: 40px; }
+  .reader-tools .reader-confirm { min-height: 28px; }
+  .reader-tools small { font-size: 11px; }
 }
 
 .reader-confirm {

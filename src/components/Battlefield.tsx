@@ -173,7 +173,7 @@ export const Battlefield = memo(function Battlefield(props: BattleProps) {
           {status.discovery && <Gem size={20} aria-hidden="true" />}{status.text}
         </div>
         {quote && <div className="raid-feedback boss-quote">
-          <img src={`./assets/${boss.id}.jpg`} alt={boss.name} />
+          <img src={`./assets/${boss.id}.png`} alt={boss.name} />
           <span>“{quote}”</span>
         </div>}
       </div>}

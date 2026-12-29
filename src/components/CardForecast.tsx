@@ -4,6 +4,7 @@ import { getAllowedColors } from '../data/cards';
 import { COLOR_NAMES, ELEMENTS, forecastCard, forecastPlay } from '../engine/battleHand';
 import type { BaseColor, CardDef, GameState } from '../types/game';
 import { RaidDialog } from './RaidDialog';
+import { ElementEmblem } from './FantasyIcons';
 
 interface Props {
   game: GameState;
@@ -23,7 +24,7 @@ export function CardForecast({ game, card, onPlay, onClose }: Props) {
   return (
     <RaidDialog label={title} className="modal-backdrop" onClose={onClose} dismissOnBackdrop={!game.pendingColorChoice}>
       <div className="choice-modal raid-forecast">
-        <header><h3>{title}</h3><button type="button" aria-label="닫기" onClick={onClose}><X /></button></header>
+        <header><h3>{title}</h3><button type="button" className="icon-btn" aria-label="닫기" onClick={onClose}><X size={18} /></button></header>
         {card ? (
           <div className="forecast-identity">
             <div className="forecast-art" aria-hidden="true">
@@ -38,7 +39,11 @@ export function CardForecast({ game, card, onPlay, onClose }: Props) {
           return (
             <button className="forecast-row" key={color} data-color={color} type="button" disabled={result.disabled}
               onClick={() => onPlay(result.card.id, color === 'lantern' ? undefined : color)}>
-              <span>{name}<small>{result.effect || (card ? result.move : result.card.description)}</small></span>
+              <span>
+                {color !== 'lantern' && <ElementEmblem color={color} size={17} />}
+                {name}
+                <small>{result.effect || (card ? result.move : result.card.description)}</small>
+              </span>
               <strong>{result.shield}</strong><strong>{result.body}</strong>
               <strong data-danger={result.danger}>{result.counter}{result.danger && <small>패배 위험</small>}</strong>
             </button>

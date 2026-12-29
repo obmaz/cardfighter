@@ -5,9 +5,6 @@
   flex-direction: column;
   width: min(824px, 100%);
   max-height: min(94dvh, 100%);
-  background: var(--bg-panel);
-  border: 1px solid #725936;
-  border-radius: 14px;
   overflow: hidden;
   color: var(--text-main);
 }
@@ -20,12 +17,6 @@
   padding: 12px 16px;
 }
 
-.print-deck-title h2 {
-  margin: 0;
-  font-size: 20px;
-  color: #ffe7ae;
-}
-
 .print-deck-options {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -36,17 +27,6 @@
 .print-deck-options button,
 .print-deck-footer button {
   min-height: 40px;
-  font-weight: 700;
-  border-radius: 7px;
-  color: #cbd5e1;
-  background: #1e293b;
-  border: 1px solid var(--border-subtle);
-}
-
-.print-deck-options button[aria-pressed="true"] {
-  color: #ffe7ae;
-  background: #37291a;
-  border-color: #c69a4a;
 }
 
 .print-deck-preview {
@@ -81,13 +61,8 @@
   gap: 6px;
   align-items: center;
   padding: 0 16px;
-  color: #261a0d;
-  background: #f5c76e;
   font-size: 14px;
 }
-
-.print-deck-panel button:hover { filter: brightness(1.16); }
-.print-deck-panel :focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
 
 .paper-sheet {
   display: grid;
