@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 512 512" width="512" height="512">
+  <title>AETHERIA</title>
+  <defs>
+    <linearGradient id="brass" x2="0" y2="1">
+      <stop stop-color="#fff5c1"/>
+      <stop offset=".19" stop-color="#ffce65"/>
+      <stop offset=".42" stop-color="#bb6121"/>
+      <stop offset=".7" stop-color="#ffdf80"/>
+      <stop offset="1" stop-color="#a0461d"/>
+    </linearGradient>
+    <radialGradient id="ruby" cy=".37" r=".69">
+      <stop stop-color="#ff9d25"/>
+      <stop offset=".48" stop-color="#e8261a"/>
+      <stop offset="1" stop-color="#550823"/>
+    </radialGradient>
+    <linearGradient id="emerald" x2=".6" y2="1">
+      <stop stop-color="#41ffd0"/><stop offset=".43" stop-color="#009976"/><stop offset="1" stop-color="#03324a"/>
+    </linearGradient>
+    <linearGradient id="sapphire" x2=".6" y2="1">
+      <stop stop-color="#60efff"/><stop offset=".43" stop-color="#177aff"/><stop offset="1" stop-color="#20145e"/>
+    </linearGradient>
+    <path id="card" d="M-94 0H94L116 22V336L94 358H-94L-116 336V22Z"/>
+    <g id="frame">
+      <use xlink:href="#card" stroke="#130e1a" stroke-width="32" stroke-linejoin="round"/>
+      <use xlink:href="#card" stroke="url(#brass)" stroke-width="17" stroke-linejoin="round"/>
+      <path d="M-70 13H70Q73 43 103 46V312Q73 315 70 345H-70Q-73 315-103 312V46Q-73 43-70 13Z" fill="none" stroke="#ffd988" stroke-width="3"/>
+      <path d="M-89 27 0 154 89 27 27 171 89 308 0 190-89 308-27 171Z" fill="#fff3aa" opacity=".18"/>
+      <path id="gems" d="M-96 11l10 14-10 14-10-14zM96 11l10 14-10 14-10-14z" fill="#ffed9f"/>
+      <use xlink:href="#gems" transform="translate(0 308)"/>
+    </g>
+    <path id="wing" d="M0 224-90 188-73 230-24 247-61 243-45 265 0 279Z"/>
+  </defs>
+  <rect width="512" height="512" rx="96" fill="#101322"/>
+  <g transform="translate(256 47)">
+    <use xlink:href="#frame" fill="url(#emerald)" transform="translate(-5 32) rotate(-20 0 333)"/>
+    <use xlink:href="#frame" fill="url(#sapphire)" transform="translate(5 32) rotate(20 0 333)"/>
+    <use xlink:href="#frame" fill="url(#ruby)"/>
+    <g fill="#ffe589" stroke="#4c1820" stroke-width="11" stroke-linejoin="round">
+      <path d="M0 17 42 85 28 212 0 242-28 212-42 85Z" fill="#fffdf3"/>
+      <path d="M-16 247H16V298L25 316 0 342-25 316-16 298Z"/>
+      <use xlink:href="#wing"/>
+      <use xlink:href="#wing" transform="scale(-1 1)"/>
+    </g>
+    <path d="M0 17 42 85 28 212 0 242Z" fill="#c0e4ff"/>
+    <path d="M0 72 26 94 17 198 0 217Z" fill="#5480ac"/>
+    <path d="M0 72-26 94-17 198 0 217Z" fill="#d2edff"/>
+    <path d="M0 17 4 193 0 217-4 193Z" fill="white"/>
+    <path d="M-16 266H16V298L0 309-16 298Z" fill="#783431"/>
+    <path d="M-16 287 16 277M-16 301 16 291" stroke="#ffb838" stroke-width="7"/>
+    <path d="M-25 316 0 342 25 316 0 326Z" fill="#df7420"/>
+    <path d="M-90 188-73 230-24 247-61 243-45 265 0 279 45 265 61 243 24 247 73 230 90 188 0 224Z" fill="#ffeb96"/>
+    <path d="M-90 188-73 230 0 255 73 230 90 188 64 214 0 236-64 214Z" fill="#ed8b20"/>
+    <path d="M-61 243-45 265 0 279 45 265 61 243 0 261Z" fill="#cc5e16"/>
+    <path d="M0 186 45 230 0 282-45 230Z" fill="#ffce56" stroke="#742616" stroke-width="7"/>
+    <path d="M0 200 32 230 0 266-32 230Z" fill="#97042b"/>
+    <path d="M0 200 32 230H-32Z" fill="#ff3926"/>
+    <path d="M0 200 0 230H-32Z" fill="#fff398"/>
+    <path d="M0 266 0 230H-32Z" fill="#ec0d17"/>
+    <path d="M-35 56-28 79 0 86-28 92-35 118-41 92-68 86-41 79Z" fill="#fff"/>
+  </g>
+</svg>

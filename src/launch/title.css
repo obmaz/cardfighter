@@ -1,0 +1,130 @@
+#game-title {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  border: 0;
+  margin: 0;
+  background: #0b0e17;
+  color: #ffe4a7;
+  font-family: 'Pretendard', system-ui, sans-serif;
+  user-select: none;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  cursor: pointer;
+}
+
+#game-title:focus-visible { outline: 3px solid #ffdb91; outline-offset: -5px; }
+.title-art { width: min(100%, 910px, 144dvh); min-height: 0; overflow: visible; }
+.title-hand { transform: translateY(10px); }
+.title-card {
+  transform-box: fill-box;
+  transform-origin: 50% calc(50% + 1150px);
+  transform: rotate(var(--tilt));
+}
+.title-flip, .title-crest, .title-glint { transform-box: fill-box; transform-origin: center; }
+.title-glint, .title-resonance, .title-scan, .title-back { opacity: 0; }
+
+.title-subtitle {
+  display: flex;
+  align-items: center;
+  gap: 1.1em;
+  color: #fae5bf;
+  font-size: clamp(14px, min(3.75vw, 3dvh), 22px);
+  font-weight: 700;
+  letter-spacing: .31em;
+  text-indent: .31em;
+  white-space: nowrap;
+}
+.title-subtitle::before, .title-subtitle::after {
+  content: '';
+  width: clamp(32px, 10vw, 96px);
+  height: 9px;
+  background: linear-gradient(90deg, #99612c, #f9d282);
+  clip-path: polygon(0 50%, 80% 35%, 85% 0, 100% 50%, 85% 100%, 80% 65%);
+}
+.title-subtitle::after { transform: scaleX(-1); }
+.title-prompt {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1em;
+  min-width: 12em;
+  box-sizing: border-box;
+  padding: .86em 1.5em;
+  margin-top: clamp(26px, 8dvh, 84px);
+  border: 1px solid #c49658;
+  border-radius: 8px;
+  background: linear-gradient(#56391f, #2f1b10);
+  box-shadow: inset 0 0 0 3px #21130f, inset 0 0 0 4px #895f30, 0 6px 20px #0005;
+  font-size: clamp(15px, 2.3dvh, 19px);
+  font-weight: 750;
+  color: #ffe6ad;
+  letter-spacing: .09em;
+}
+.title-prompt::before, .title-prompt::after {
+  content: '';
+  width: .46em;
+  height: .46em;
+  transform: rotate(45deg);
+  background: #ffcf74;
+  box-shadow: 0 0 6px #fa9a3d88;
+}
+#game-title:active .title-prompt { filter: brightness(1.24); }
+@media (hover: hover) {
+  .title-prompt:hover { filter: brightness(1.17); }
+}
+@media (max-height: 430px) {
+  .title-prompt { margin-top: 4dvh; padding-block: .68em; }
+  .title-art { max-height: 55dvh; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .title-hand { animation: title-rise var(--arrive) ease-out backwards; }
+  .title-scan {
+    filter: drop-shadow(0 0 6px #20ffee);
+    animation: title-read var(--scan) ease-in-out;
+  }
+  .title-card { animation: title-deal var(--deal) cubic-bezier(.2,.72,.28,1.05) backwards; }
+  .title-flip { animation: title-turn var(--turn) ease-in-out; }
+  .title-back { animation: title-hide var(--turn) step-end backwards; }
+  .title-face { animation: title-reveal var(--turn) step-end backwards; }
+  .title-resonance {
+    filter: drop-shadow(0 0 5px #fff8c5);
+    animation: title-stream var(--resonance) ease-in-out;
+  }
+  .title-crest { animation: title-summon var(--crest) cubic-bezier(.24,.83,.34,1.36) backwards; }
+  .title-glint { animation: title-glint var(--prompt) ease-out; }
+  .title-subtitle { animation: title-show var(--subtitle) ease-out backwards; }
+  .title-prompt { animation: title-show var(--prompt) ease-out backwards; }
+}
+@keyframes title-rise {
+  from { transform: translateY(56px); opacity: 0; }
+}
+@keyframes title-read {
+  from { transform: translateY(-63px); opacity: 0; }
+  15%, 85% { opacity: 1; }
+  to { transform: translateY(63px); opacity: 0; }
+}
+@keyframes title-deal { from { transform: rotate(0); } }
+@keyframes title-turn { 50% { transform: scaleX(.025); } }
+@keyframes title-hide { 0% { opacity: 1; } 50%, 100% { opacity: 0; } }
+@keyframes title-reveal { from { opacity: 0; } 50%, to { opacity: 1; } }
+@keyframes title-stream {
+  from { stroke-dashoffset: .16; opacity: 0; }
+  25%, 76% { opacity: 1; }
+  to { stroke-dashoffset: -1; opacity: 0; }
+}
+@keyframes title-summon { from { opacity: 0; transform: scale(.3); } }
+@keyframes title-glint {
+  from { opacity: 0; transform: scale(0) rotate(-45deg); }
+  45% { opacity: 1; transform: scale(1.25); }
+  to { opacity: 0; transform: scale(.3) rotate(35deg); }
+}
+@keyframes title-show { from { transform: translateY(9px); opacity: 0; } }
+#game-title[aria-busy=true] .title-prompt { animation: none; }

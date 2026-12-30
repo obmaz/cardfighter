@@ -39,13 +39,17 @@ class SoundEngine {
         (window as unknown as { webkitAudioContext?: typeof AudioContext })
           .webkitAudioContext;
       if (!AudioCtx) return null;
-      this.ctx = new AudioCtx();
+      try {
+        this.ctx = new AudioCtx();
+      } catch {
+        return null;
+      }
       this.master = this.ctx.createGain();
       this.master.gain.value = this.volume / 100;
       this.master.connect(this.ctx.destination);
     }
     if (this.ctx.state === 'suspended') {
-      void this.ctx.resume();
+      void this.ctx.resume().catch(() => {});
     }
     return this.ctx;
   }
@@ -76,6 +80,11 @@ class SoundEngine {
     gain.connect(this.master);
     osc.start(now);
     osc.stop(now + duration + 0.02);
+  }
+
+  public playStart() {
+    this.playTone(190, 60, .19, 'triangle', .14);
+    this.playTone(1280, 820, .22, 'sine', .09, .035);
   }
 
   public playScanBeep(rejected = false) {

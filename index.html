@@ -4,12 +4,43 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#0b0e17" />
-    <link rel="icon" type="image/png" href="./assets/ui/lens.png" />
+    <link rel="icon" type="image/png" sizes="32x32" href="./assets/brand/favicon-32.png" />
+    <link rel="icon" type="image/svg+xml" sizes="any" href="./assets/brand/favicon.svg" />
+    <link rel="apple-touch-icon" sizes="180x180" href="./assets/brand/aetheria-180.png" />
     <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="preload" as="font" href="./assets/fonts/Exo2-Italic.woff2" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="/src/styles/studioIntro.css" />
     <title>AETHERIA: 비전 보스 레이드</title>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <button id="studio-intro" type="button" aria-label="SJ STUDIO · 타이틀로 이동">
+        <svg viewBox="-400 -170 800 340" aria-hidden="true" fill="white" text-anchor="middle">
+          <g transform="translate(49.5 -16)">
+            <g class="studio-streaks" fill="#ff953c">
+              <path d="M-334 -44h80v10h-80z"/>
+              <path opacity=".8" d="M-321 -24h67v10h-67z"/>
+              <path opacity=".6" d="M-308 -4h54v10h-54z"/>
+            </g>
+            <g class="studio-letters">
+              <g font-size="124">
+                <text transform="translate(-187 42) matrix(1.04 .055 0 1 0 0)">S</text>
+                <text transform="translate(-121 42) matrix(1.04 .055 0 1 0 0)">J</text>
+              </g>
+              <g>
+                <text transform="translate(-19 40) matrix(1.04 .055 0 1 0 0)">S</text>
+                <text transform="translate(24 40) matrix(1.04 .055 0 1 0 0)">T</text>
+                <text transform="translate(67 40) matrix(1.04 .055 0 1 0 0)">U</text>
+                <text transform="translate(112 40) matrix(1.04 .055 0 1 0 0)">D</text>
+                <text transform="translate(148 40) matrix(1.04 .055 0 1 0 0)">I</text>
+                <text transform="translate(184 40) matrix(1.04 .055 0 1 0 0)">O</text>
+              </g>
+            </g>
+            <path class="studio-rule" d="M-235 78H235" pathLength="1" stroke="#ff953c" stroke-width="5"/>
+          </g>
+        </svg>
+      </button>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

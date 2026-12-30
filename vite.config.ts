@@ -12,10 +12,14 @@ export default defineConfig({
     chunkSizeWarningLimit: 650,
     rollupOptions: {
       output: {
-        manualChunks: {
-          'pixi-vendor': ['pixi.js'],
-          'qr-vendor': ['qrcode', 'jsqr'],
-          'react-vendor': ['react', 'react-dom', 'lucide-react'],
+        // Leave Vite's shared import helper in the entry. Putting it in Pixi
+        // would make the studio logo wait for the entire battle renderer.
+        onlyExplicitManualChunks: true,
+        manualChunks(id) {
+          if (!id.includes('/node_modules/')) return;
+          if (/\/node_modules\/(qrcode|jsqr|dijkstrajs)\//.test(id)) return 'qr-vendor';
+          if (/\/node_modules\/(react|react-dom|scheduler)\//.test(id)) return 'react-vendor';
+          return 'game-vendor';
         },
       },
     },
