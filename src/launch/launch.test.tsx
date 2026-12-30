@@ -10,19 +10,23 @@ it('rejects only a repeat tap over the title, leaving shortcuts and other cards 
   vi.useFakeTimers();
   const target = Object.assign(new EventTarget(), { setTimeout });
   vi.stubGlobal('window', target);
-  const tap = (clientX: number, detail = 1) => target.dispatchEvent(Object.assign(
-    new Event('click', { cancelable: true }), { clientX, clientY: 319, detail },
-  ));
-  guardStartTap({ clientX: 465, clientY: 319, detail: 0 });
-  expect(tap(465)).toBe(true);
-  guardStartTap({ clientX: 465, clientY: 319, detail: 1 });
-  vi.advanceTimersByTime(180);
-  expect(tap(470, 2)).toBe(false);
-  expect(tap(465)).toBe(false);
-  expect(tap(465, 0)).toBe(true);
-  expect(tap(380)).toBe(true);
-  vi.advanceTimersByTime(230);
-  expect(tap(465)).toBe(true);
+  const start = { clientX: 465, clientY: 319, timeStamp: 4400 };
+  const tap = (elapsed: number, clientX = 465, detail = 1) => {
+    const click = Object.assign(new Event('click', { cancelable: true }), { clientX, clientY: 319, detail });
+    Object.defineProperty(click, 'timeStamp', { value: start.timeStamp + elapsed });
+    return target.dispatchEvent(click);
+  };
+  guardStartTap({ ...start, detail: 0 });
+  expect(tap(120)).toBe(true);
+  guardStartTap({ ...start, detail: 1 });
+  // A 120 ms double tap was queued while the renderer occupied the main thread.
+  vi.advanceTimersByTime(800);
+  expect(tap(120, 470, 2)).toBe(false);
+  expect(tap(220)).toBe(false);
+  expect(tap(250, 465, 0)).toBe(true);
+  expect(tap(280, 380)).toBe(true);
+  expect(tap(400)).toBe(true);
+  expect(tap(740)).toBe(true);
 });
 
 it('finishes the two parallel reveals before showing the battle prompt', () => {
