@@ -1,5 +1,19 @@
 import jsQR from 'jsqr';
 
+// Map the centre guide through the video's object-fit: cover transform.
+// Use the inside of its border and fail closed while the viewfinder is hidden.
+export function scanRegion(
+  video: Pick<HTMLVideoElement, 'videoWidth' | 'videoHeight' | 'clientWidth' | 'clientHeight'>,
+  guide: Pick<HTMLElement, 'clientWidth' | 'clientHeight'> | null,
+) {
+  const { videoWidth: width, videoHeight: height, clientWidth, clientHeight } = video;
+  if (!guide || !width || !height || !clientWidth || !clientHeight) return null;
+  const scale = Math.max(clientWidth / width, clientHeight / height);
+  const size = Math.floor(Math.min(clientWidth, clientHeight, guide.clientWidth, guide.clientHeight) / scale);
+  if (size < 1) return null;
+  return { x: (width - size) / 2, y: (height - size) / 2, size };
+}
+
 export function decodeCardQr({ data, width, height }: Pick<ImageData, 'data' | 'width' | 'height'>) {
   return jsQR(data, width, height, { inversionAttempts: 'attemptBoth' })?.data.trim() || null;
 }

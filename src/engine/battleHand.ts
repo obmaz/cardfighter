@@ -1,7 +1,8 @@
 import { CARDS, CARD_BY_ID } from '../data/cards';
 import { pickNextRoundWeakness } from '../data/bosses';
 import type { BaseColor, CardDef, GameState, ScanLogEntry } from '../types/game';
-import { estimateBossCounter, prepareScan, resolveElementalReaction, triggerSynergyUltimate } from './combatEngine';
+import { prepareScan, resolveElementalReaction, triggerSynergyUltimate } from './combatEngine';
+import { estimateBossCounter, isFinalRound, losesAtTurnEnd, roundCounter } from './roundRules';
 import { abyssSeal, turnProgress } from './turnPath';
 
 export const ELEMENTS = ['red', 'green', 'blue'] as const;
@@ -33,7 +34,7 @@ export function quickCard(game: GameState, color: BaseColor) {
 }
 
 export function upcomingWeakness(game: GameState, turn = turnProgress(game)) {
-  if (game.round >= game.maxRounds || !['maintenance', 'boss_counter'].includes(game.phase)) return null;
+  if (isFinalRound(game) || !['maintenance', 'boss_counter'].includes(game.phase)) return null;
   return pickNextRoundWeakness(turn.counts, game.round + 1);
 }
 
@@ -76,7 +77,7 @@ export function forecastPlay(game: GameState, card: CardDef, color: BaseColor | 
     const kill = next.phase === 'victory';
     const counter = kill ? 0 : estimateBossCounter(next.boss, next.teamProtection).net;
     return { hit, reaction: next.lastReaction, shield, body: hit.damageDealt - shield, kill, counter, hp: next.teamHp - counter,
-      danger: counter >= next.teamHp, stagger: next.boss.staggered && !game.boss.staggered,
+      danger: losesAtTurnEnd(next, counter), stagger: next.boss.staggered && !game.boss.staggered,
       awaken: next.boss.phase !== game.boss.phase };
   });
   const { hit, reaction } = outcomes[0];
@@ -112,35 +113,39 @@ export function findRescue(game: GameState): Rescue | undefined {
     const next = triggerSynergyUltimate(game).state;
     const lethal = next.phase === 'victory';
     const counter = lethal ? 0 : estimateBossCounter(next.boss, next.teamProtection).net;
-    options.push({ id: 'SYNERGY_ULTIMATE', name: '성좌 공명', lethal, minHp: next.teamHp - counter });
+    if (!losesAtTurnEnd(next, counter)) {
+      options.push({ id: 'SYNERGY_ULTIMATE', name: '성좌 공명', lethal, minHp: next.teamHp - counter });
+    }
   }
   for (const player of game.players) {
     if (!player.lanternCharged) continue;
     const id = `KD_LANTERN_0${player.slot + 1}`;
-    const { lethal, minHp } = forecastPlay(game, CARD_BY_ID[id], 'lantern');
-    options.push({ id, name: `P${player.slot + 1} 랜턴`, lethal, minHp });
+    const { disabled, danger, lethal, minHp } = forecastPlay(game, CARD_BY_ID[id], 'lantern');
+    if (!disabled && !danger) options.push({ id, name: `P${player.slot + 1} 랜턴`, lethal, minHp });
   }
   if (turnProgress(game).remaining) {
     for (const color of ELEMENTS) {
-      const { card, lethal, minHp } = forecastCard(game, color);
-      options.push({ id: card.id, name: `${COLOR_NAMES[color]} · ${card.name}`, lethal, minHp });
+      const { card, disabled, danger, lethal, minHp } = forecastCard(game, color);
+      if (!disabled && !danger) options.push({ id: card.id, name: `${COLOR_NAMES[color]} · ${card.name}`, lethal, minHp });
     }
   }
-  return options
-    .filter(o => o.lethal || (game.round < game.maxRounds && o.minHp > 0))
-    .sort((a, b) => Number(b.lethal) - Number(a.lethal) || b.minHp - a.minHp)[0];
+  return options.sort((a, b) => Number(b.lethal) - Number(a.lethal) || b.minHp - a.minHp)[0];
 }
 
 export function battleTip(game: GameState, turn = turnProgress(game)): string {
   const { boss } = game;
   if (game.phase !== 'coop_turn') {
-    if (game.round === game.maxRounds) return '마지막 라운드가 끝났습니다';
-    return boss.staggered ? '그로기로 반격 무효!' : game.logs[0]?.damageDealt
-      ? `반격 피해 ${game.logs[0].damageDealt} · 다음 라운드를 준비하세요` : '완벽 방어!';
+    if (game.phase === 'victory' || game.phase === 'defeat') return game.endReason ?? '레이드 종료';
+    if (isFinalRound(game)) return '마지막 라운드가 끝났습니다';
+    const counter = roundCounter(game);
+    if (!counter) return '다음 라운드를 준비하세요';
+    if (boss.staggered) return '그로기로 반격 무효!';
+    return counter.damageDealt ? `반격 피해 ${counter.damageDealt} · 다음 라운드를 준비하세요` : '완벽 방어!';
   }
   const lantern = game.players.some(p => p.lanternCharged);
   if (game.synergyGauge >= 100 && boss.hp <= 10) return '성좌 공명으로 확정 처치!';
   if (lantern && boss.hp <= 12) return '랜턴으로 확정 처치!';
+  if (isFinalRound(game)) return '마지막 라운드 · 턴 종료 전에 보스를 처치하세요';
   const seal = abyssSeal(game);
   if (seal && !seal.complete && turn.remaining > 0) {
     if (turn.remaining + seal.matched < 3) return '봉인 순서가 어긋났어요 · 방어 또는 되돌리기';

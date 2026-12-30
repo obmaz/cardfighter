@@ -1,7 +1,56 @@
 import { expect, it, vi } from 'vitest';
 import { battleTip, findRescue, forecastPlay, reviewScan } from '../battleHand';
-import { createInitialGameState, prepareScan, scanCard } from '../combatEngine';
+import {
+  createInitialGameState, declareExhaustion, prepareScan, proceedToMaintenance,
+  resolveBossCounterPhase, scanCard, startNextRound,
+} from '../combatEngine';
+import { roundCounter } from '../roundRules';
 import { CARD_BY_ID } from '../../data/cards';
+
+it('keeps the counter damage after exhaustion and never reports a previous round', () => {
+  const play = scanCard(createInitialGameState(), 'KD_KHOR_R01', undefined, () => .99).state;
+  const maintenance = proceedToMaintenance(resolveBossCounterPhase(play));
+  const exhausted = declareExhaustion(maintenance, 0);
+  expect(exhausted.logs[0].qrCode).toBe('EXHAUSTION');
+  expect(exhausted.teamHp).toBe(2);
+  expect(roundCounter(exhausted)?.damageDealt).toBe(7);
+  expect(battleTip(exhausted)).toContain('반격 피해 7');
+  expect(roundCounter(startNextRound(exhausted))).toBeUndefined();
+});
+
+it('distinguishes a full block from a stagger after maintenance', () => {
+  const blocked = createInitialGameState();
+  blocked.teamProtection = 99;
+  const tip = () => battleTip(declareExhaustion(proceedToMaintenance(resolveBossCounterPhase(blocked)), 0));
+  expect(tip()).toBe('완벽 방어!');
+  blocked.boss.staggered = true;
+  expect(tip()).toContain('그로기');
+});
+
+it('warns on a final-round timeout even when all counter damage is absorbed', () => {
+  const state = createInitialGameState();
+  state.teamProtection = 99;
+  const card = CARD_BY_ID.KD_KHOR_R01;
+  expect(forecastPlay(state, card, 'red')).toMatchObject({ danger: false, counter: '0' });
+  state.round = state.maxRounds;
+  expect(forecastPlay(state, card, 'red')).toMatchObject({ danger: true, counter: '0' });
+  const next = scanCard(state, card.id, undefined, () => .99).state;
+  expect(startNextRound(resolveBossCounterPhase(next))).toMatchObject({ teamHp: 10, phase: 'defeat' });
+  state.boss.staggered = true;
+  expect(forecastPlay(state, card, 'red')).toMatchObject({ danger: true, counter: '0' });
+  expect(findRescue(state)).toBeUndefined();
+});
+
+it('distinguishes an uncertain final-round kill from a guaranteed win', () => {
+  const state = createInitialGameState();
+  state.round = state.maxRounds;
+  state.teamProtection = 99;
+  state.boss.hp = 2;
+  const forecast = () => forecastPlay(state, CARD_BY_ID.KD_KHOR_R01, 'red');
+  expect(forecast()).toMatchObject({ effect: '처치 가능', danger: true });
+  state.boss.hp = 1;
+  expect(forecast()).toMatchObject({ effect: '확정 처치', danger: false });
+});
 
 it('only returns the mapped skill on review, with no real roll or state change', () => {
   const state = createInitialGameState();

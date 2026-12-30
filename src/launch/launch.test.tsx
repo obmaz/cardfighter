@@ -1,10 +1,29 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, expect, it, vi } from 'vitest';
-import { listenForAdvance } from './advance';
+import { guardStartTap, listenForAdvance } from './advance';
 import { GameTitle } from './GameTitle';
 import { cardTiming, cues, TITLE } from './sequence';
 
-afterEach(() => { vi.unstubAllGlobals(); });
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+
+it('rejects only a repeat tap over the title, leaving shortcuts and other cards responsive', () => {
+  vi.useFakeTimers();
+  const target = Object.assign(new EventTarget(), { setTimeout });
+  vi.stubGlobal('window', target);
+  const tap = (clientX: number, detail = 1) => target.dispatchEvent(Object.assign(
+    new Event('click', { cancelable: true }), { clientX, clientY: 319, detail },
+  ));
+  guardStartTap({ clientX: 465, clientY: 319, detail: 0 });
+  expect(tap(465)).toBe(true);
+  guardStartTap({ clientX: 465, clientY: 319, detail: 1 });
+  vi.advanceTimersByTime(180);
+  expect(tap(470, 2)).toBe(false);
+  expect(tap(465)).toBe(false);
+  expect(tap(465, 0)).toBe(true);
+  expect(tap(380)).toBe(true);
+  vi.advanceTimersByTime(230);
+  expect(tap(465)).toBe(true);
+});
 
 it('finishes the two parallel reveals before showing the battle prompt', () => {
   const { arrive, scan, deal, turn, resonance, crest, subtitle, prompt } = cues;

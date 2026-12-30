@@ -14,7 +14,6 @@ import {
   Swords,
   Trophy,
   Undo2,
-  Redo2,
   Volume2,
   VolumeX,
   X,
@@ -30,18 +29,12 @@ import { SEEKER_ROSTER } from './data/cards';
 import { RELIC_CATALOG, RELIC_LIST } from './data/relics';
 import {
   advanceGauntletStage,
-  applyAiCardAction,
-  clearPendingColorChoice,
   commitCurrentChain,
   createInitialGameState,
   declareExhaustion,
   estimateBossCounter,
   getTacticalHint,
   proceedToMaintenance,
-  resolveBossCounterPhase,
-  scanCard,
-  startNextRound,
-  triggerSynergyUltimate,
 } from './engine/combatEngine';
 import {
   computeRaidGrade,
@@ -49,37 +42,23 @@ import {
   recordVictoryToCodex,
   victoryMilestone,
 } from './engine/raidCodex';
-import {
-  clearAiGrimoire,
-  loadAiGrimoire,
-  recordAiCardToGrimoire,
-} from './engine/aiGrimoire';
 import { useRaidSession } from './useRaidSession';
-import {
-  analyzeCardWithAI,
-  isAiConfigured,
-  loadAiConfig,
-  saveAiConfig,
-  type AiAgentConfig,
-} from './ai/visionAgent';
+import { useBattleActions } from './useBattleActions';
 import { CardForecast } from './components/CardForecast';
 import { ElementEmblem } from './components/FantasyIcons';
 import { Battlefield } from './components/Battlefield';
 import { PrintDeck } from './components/PrintDeck';
 import { turnProgress } from './engine/turnPath';
-import { loadRunes, rememberRune, RUNES } from './engine/runes';
-import { battleTip, COLOR_NAMES as COLOR_KO, findRescue, hitSummary } from './engine/battleHand';
-import { QrVisionScanner } from './components/QrVisionScanner';
+import { COLOR_NAMES as COLOR_KO, hitSummary } from './engine/battleHand';
+import { ScanSheet } from './components/ScanSheet';
+import { TurnWarning } from './components/TurnWarning';
 import { QrTestDrawer, type DeckTab } from './components/QrTestDrawer';
 import { AiSettingsModal } from './components/AiSettingsModal';
 import { sfx } from './audio/sfx';
 import type {
-  AiCardAction,
-  BaseColor,
   BossClearRecord,
   BossId,
   DifficultyTier,
-  DiscoveredAiCard,
   GameState,
   RelicId,
   RoundPhase,
@@ -101,8 +80,6 @@ const PHASE_LABEL: Record<RoundPhase, string> = {
   victory: '승리!',
   defeat: '패배',
 };
-
-const AI_READING = 'AI 에이전트가 카드를 읽고 있습니다...';
 
 const REACTION_GUIDE = [
   { kind: 'melt', first: 'red', second: 'blue', title: '과부하 융해', detail: '위력 +3 · 각 보호막 -1' },
@@ -136,56 +113,30 @@ export function App() {
   const [difficulty, setDifficulty] = useState<DifficultyTier>('normal');
   const [gauntletMode, setGauntletMode] = useState(false);
 
-  const { game, undoStack, redoStack, session, setGame, move } = useRaidSession();
-  const handleUndo = useCallback(() => {
-    if (move('undo')) {
-      sfx.playUndo();
-      setScanStatus({ text: '직전 행동을 되돌렸습니다.' });
-    }
-  }, [move]);
-  const handleRedo = useCallback(() => {
-    if (move('redo')) setScanStatus({ text: '직전 행동을 다시 적용했습니다.' });
-  }, [move]);
+  const raid = useRaidSession();
+  const { game, setGame } = raid;
+  const actions = useBattleActions(raid);
+  const {
+    canUndo, canRedo, handleUndo, handleRedo, advance, dangerOpen, handleTriggerSynergy,
+    handleScanCode, cancelColorChoice, scanStatus, setScanStatus, aiBusy, aiConfig,
+    aiSettingsOpen, setAiSettingsOpen, handleSaveAiConfig, handleCaptureForAi,
+    grimoire, castAiAction, handleClearGrimoire,
+  } = actions;
+
   const [volume, setVolume] = useState(sfx.volume);
   const muted = volume === 0;
   const [printOpen, setPrintOpen] = useState(false);
-  const [dangerOpen, setDangerOpen] = useState(false);
   const [deckTab, setDeckTab] = useState<DeckTab>('p1');
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [setupOpen, setSetupOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
-  const [aiSettingsOpen, setAiSettingsOpen] = useState(false);
   const [infoOpen, setInfoOpen] = useState(false);
   const [scanSheetOpen, setScanSheetOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [aiConfig, setAiConfig] = useState<AiAgentConfig>(() => loadAiConfig());
-  const [aiBusy, setAiBusy] = useState(false);
   const [codex, setCodex] = useState<Partial<Record<BossId, BossClearRecord>>>(() =>
     loadRaidCodex(),
   );
-  const [grimoire, setGrimoire] = useState<DiscoveredAiCard[]>(() =>
-    loadAiGrimoire(),
-  );
-  const analysis = useRef<{ game: GameState; controller: AbortController } | null>(null);
-  useEffect(() => {
-    const request = analysis.current;
-    if (request && request.game !== session.current.game) {
-      request.controller.abort();
-      analysis.current = null;
-      setAiBusy(false);
-      setScanStatus(status => status?.text === AI_READING ? null : status);
-    }
-  }, [game, session]);
-  useEffect(() => () => { analysis.current?.controller.abort(); }, []);
-
   const victoryRecordedRef = useRef(false);
-  const [scanStatus, setScanStatus] = useState<{
-    text: string;
-    isError?: boolean;
-    discovery?: boolean;
-    impactId?: number;
-  } | null>(null);
-
   useEffect(() => {
     if (game.phase === 'victory' && !victoryRecordedRef.current) {
       victoryRecordedRef.current = true;
@@ -194,106 +145,11 @@ export function App() {
     }
   }, [game]);
 
-  const advance = useCallback((confirmed = false) => {
-    const current = session.current.game;
-    if (current.pendingColorChoice || analysis.current) return;
-    if (current.phase === 'coop_turn' && !confirmed &&
-        (current.round === current.maxRounds ||
-          estimateBossCounter(current.boss, current.teamProtection).net >= current.teamHp)) {
-      setDangerOpen(true);
-      return;
-    }
-    setDangerOpen(false);
-    setScanStatus(null);
-    setGame(current.phase === 'coop_turn' ? resolveBossCounterPhase : startNextRound, 'clear');
-  }, [session, setGame]);
-
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.repeat || e.isComposing || e.altKey || document.querySelector('dialog[open]')) return;
-      const target = e.target as HTMLElement | null;
-      if (target?.closest('input, select, textarea, [contenteditable]')) return;
-      if (e.ctrlKey || e.metaKey) {
-        if (e.code === 'KeyZ' || e.code === 'KeyY') {
-          e.preventDefault();
-          if (e.shiftKey || e.code === 'KeyY') handleRedo();
-          else handleUndo();
-        }
-        return;
-      }
-      if (e.shiftKey || aiBusy) return;
-      if (e.code === 'Space' && !target?.closest('button')) {
-        e.preventDefault();
-        advance();
-        return;
-      }
-      // Use the active button so disabled and absent cards cannot be played.
-      const key = /^(?:Digit|Numpad|Key)([123SDPNL])$/.exec(e.code)?.[1];
-      if (!key) return;
-      const action = document.querySelector<HTMLButtonElement>(`.raid-stage button[aria-keyshortcuts="${key}"]:enabled`);
-      if (!action) return;
-      e.preventDefault();
-      action.click();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [advance, handleUndo, handleRedo, aiBusy]);
-
   const turn = useMemo(() => turnProgress(game), [game]);
   const lanternReady = game.players.some(p => p.lanternCharged);
   useEffect(() => {
     if (turn.remaining === 0 || game.phase !== 'coop_turn') setScanSheetOpen(false);
   }, [turn.remaining, game.phase, lanternReady]);
-
-  const handleSaveAiConfig = (next: AiAgentConfig) => {
-    saveAiConfig(next);
-    setAiConfig(next);
-  };
-
-  const castAiAction = useCallback((action: AiCardAction, source: 'AI' | '도감') => {
-    const result = applyAiCardAction(session.current.game, action);
-    setGame(result.state, result.error ? 'keep' : 'push');
-    if (source === 'AI' || !result.error) {
-      setGrimoire(recordAiCardToGrimoire(action, !result.error));
-    }
-    if (result.error) {
-      setScanStatus({ text: result.error, isError: true });
-      return;
-    }
-    const hit = result.state.logs[0];
-    setScanStatus({ text: `[${source}] ${action.skillTitle || action.cardName} · ${hitSummary(hit)}`, impactId: hit.id });
-  }, [session, setGame]);
-
-  const handleCaptureForAi = async (imageDataUrl: string, sampleColor?: AiCardAction['color']) => {
-    if (analysis.current || game !== session.current.game || game.phase !== 'coop_turn' || game.pendingColorChoice) return;
-    if (!isAiConfigured(aiConfig)) {
-      setScanStatus({ text: '먼저 AI 연결 정보를 입력하세요.', isError: true });
-      setAiSettingsOpen(true);
-      return;
-    }
-    const controller = new AbortController();
-    analysis.current = { game, controller };
-    setAiBusy(true);
-    setScanStatus({ text: AI_READING });
-    try {
-      const action = await analyzeCardWithAI(imageDataUrl, game.boss, aiConfig, controller.signal, sampleColor);
-      if (!controller.signal.aborted && game === session.current.game) castAiAction(action, 'AI');
-    } catch (err) {
-      if (!controller.signal.aborted && game === session.current.game) {
-        setScanStatus({ text: err instanceof Error ? err.message : 'AI 카드 인식 실패', isError: true });
-      }
-    } finally {
-      if (analysis.current?.controller === controller) {
-        analysis.current = null;
-        setAiBusy(false);
-      }
-    }
-  };
-
-  const handleClearGrimoire = useCallback(() => {
-    clearAiGrimoire();
-    setGrimoire([]);
-  }, []);
 
   const handleToggleMute = useCallback(() => {
     sfx.toggleMute();
@@ -350,34 +206,6 @@ export function App() {
     setScanStatus({ text: '다음 보스 출현! 팀 체력 +4 회복' });
   };
 
-  const handleScanCode = useCallback((qrCode: string, chosenColor?: BaseColor) => {
-    const before = session.current.game;
-    const result = scanCard(before, qrCode, chosenColor);
-    const pending = result.state.pendingColorChoice;
-    setGame(result.state, result.error || pending ? 'keep' : 'push');
-    if (result.error) {
-      setScanStatus({ text: result.error, isError: true });
-    } else if (pending) {
-      setScanStatus({ text: `${pending.card.name} 속성을 선택하세요.` });
-    } else {
-      const hit = result.state.logs[0];
-      const found = hit.qrCode.startsWith('RUNE_') && rememberRune(hit.qrCode);
-      const reaction = result.state.lastReaction;
-      const bonus = hit.earnedBonus;
-      const title = bonus ? `${bonus} +1장` : reaction?.id === hit.id ? reaction.title : hit.isBoost ? '부스트' : '';
-      const prefix = found ? `새 룬 발견! ${loadRunes().length}/${RUNES.length} · ` : title ? `${title} · ` : '';
-      setScanStatus({ text: `${prefix}${hit.cardName} · ${hitSummary(hit)}`, discovery: found, impactId: hit.id });
-    }
-    return result.error;
-  }, [session, setGame]);
-
-  const handleTriggerSynergy = useCallback(() => {
-    const result = triggerSynergyUltimate(session.current.game);
-    setGame(result.state, result.error ? 'keep' : 'push');
-    setScanStatus(result.error ? { text: result.error, isError: true }
-      : { text: `성좌 공명! 관통 ${result.state.logs[0].damageDealt} · 팀 방어 +3`, impactId: result.state.logs[0].id });
-  }, [session, setGame]);
-
   const controls = useMemo(() => ({
     onHelp: () => setHelpOpen(true),
     onInfo: () => setInfoOpen(true),
@@ -385,12 +213,7 @@ export function App() {
     onScan: () => { setScanStatus(null); setScanSheetOpen(true); },
     onDeck: () => setDrawerOpen(true),
     onAdvance: () => advance(),
-  }), [advance]);
-
-  const cancelColorChoice = () => {
-    setGame(clearPendingColorChoice);
-    setScanStatus(null);
-  };
+  }), [advance, setScanStatus]);
 
   const bossTpl = BOSS_TEMPLATES[game.boss.id];
   const activeRelic = RELIC_CATALOG[game.relicId];
@@ -398,8 +221,6 @@ export function App() {
     [game.boss.id, game.difficulty]);
   const counterEst = useMemo(() => estimateBossCounter(game.boss, game.teamProtection),
     [game.boss, game.teamProtection]);
-  const rescue = dangerOpen ? findRescue(game) : null;
-  const scanHint = `보스 HP ${game.boss.hp} · 남은 카드 ${turn.remaining}장 · 반격 ${counterEst.net}`;
   const raidGrade =
     game.phase === 'victory' || game.phase === 'defeat'
       ? computeRaidGrade(game)
@@ -415,42 +236,15 @@ export function App() {
   return (
     <div className="fantasy-app-bg">
       <Battlefield
-        game={game} status={scanStatus} muted={muted} busy={aiBusy} canUndo={undoStack.length > 0}
-        canRedo={redoStack.length > 0} onRedo={handleRedo}
+        game={game} status={scanStatus} muted={muted} busy={aiBusy} canUndo={canUndo}
+        canRedo={canRedo} onRedo={handleRedo}
         {...controls} turn={turn} counterDamage={counterEst.net} phaseThreshold={scaledCurrentBoss.phase2HpThreshold}
         onMute={handleToggleMute} onPlay={handleScanCode} onSynergy={handleTriggerSynergy} onUndo={handleUndo}
       />
 
       {printOpen && <PrintDeck players={game.players} onClose={() => setPrintOpen(false)} />}
 
-      {dangerOpen && (
-        <RaidDialog label={game.round === game.maxRounds ? '마지막 라운드' : '치명적인 반격'}
-          className="modal-backdrop" onClose={() => setDangerOpen(false)}>
-          <div className="choice-modal raid-warning">
-            <h3>지금 턴을 끝내면 패배합니다</h3>
-            <p>{game.round === game.maxRounds ? `마지막 라운드 · 보스 체력 ${game.boss.hp}`
-              : `남은 체력 ${game.teamHp} · 예상 반격 ${counterEst.net}`}</p>
-            {rescue ? (
-              <button type="button" className="rescue-play" onClick={() => {
-                setDangerOpen(false);
-                if (rescue.id === 'SYNERGY_ULTIMATE') handleTriggerSynergy();
-                else handleScanCode(rescue.id);
-              }}>
-                <Sparkles size={20} />
-                <span><strong>{rescue.name} 사용</strong>
-                  <small>{rescue.lethal ? '이번 공격으로 확정 처치' : `바로 턴을 끝내도 체력 최소 ${rescue.minHp} 남음`}</small>
-                </span>
-              </button>
-            ) : <p>다른 카드를 스캔하거나 직전 행동을 되돌려 공격 순서를 바꿔 보세요.</p>}
-            <div className="result-actions">
-              <button type="button" data-initial-focus className="btn-phase-next" onClick={() => setDangerOpen(false)}>다시 선택</button>
-              {!rescue && !!undoStack.length && <button type="button" className="btn-ghost"
-                onClick={() => { setDangerOpen(false); handleUndo(); }}>되돌리기</button>}
-              <button type="button" className="btn-ghost" onClick={() => advance(true)}>턴 종료</button>
-            </div>
-          </div>
-        </RaidDialog>
-      )}
+      {dangerOpen && <TurnWarning game={game} counter={counterEst.net} actions={actions} />}
 
       {menuOpen && (
         <RaidDialog label="메뉴" className="sheet-backdrop" onClose={() => setMenuOpen(false)}>
@@ -599,75 +393,9 @@ export function App() {
       )}
 
       {scanSheetOpen && game.phase === 'coop_turn' && (
-        <RaidDialog label="카드 스캔" className="sheet-backdrop" onClose={() => setScanSheetOpen(false)}>
-          <div
-            className="sheet-panel sheet-panel-tall"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="sheet-head">
-              <h3>카드 스캔</h3>
-              <div className="reader-history">
-                <button type="button" className="sheet-close" aria-label="되돌리기" title="되돌리기"
-                  disabled={aiBusy || !undoStack.length} onClick={handleUndo}><Undo2 size={17} /></button>
-                <button type="button" className="sheet-close" aria-label="다시 실행" title="다시 실행"
-                  disabled={aiBusy || !redoStack.length} onClick={handleRedo}><Redo2 size={17} /></button>
-              </div>
-              <button
-                type="button"
-                className="sheet-close"
-                onClick={() => setScanSheetOpen(false)}
-                aria-label="닫기"
-              >
-                <X size={18} />
-              </button>
-            </div>
-            <div className="scanner-sheet-body">
-              <QrVisionScanner
-                game={game}
-                battleHint={scanHint}
-                scanTip={!turn.remaining ? '남은 카드가 없어 충전된 랜턴만 쓸 수 있어요.'
-                  : game.difficulty === 'abyss' ? battleTip(game, turn) : undefined}
-                onScan={(code, handsFree, color) => {
-                  const error = handleScanCode(code, color);
-                  if (!handsFree && !error) setScanSheetOpen(false);
-                  return error;
-                }}
-                onCaptureForAi={(img, handsFree) => {
-                  if (!handsFree) setScanSheetOpen(false);
-                  void handleCaptureForAi(img);
-                }}
-                onRequireAiConfig={() => {
-                  setScanSheetOpen(false);
-                  setScanStatus({
-                    text: '자동 인식을 사용하려면 먼저 AI 에이전트를 설정하세요.',
-                    isError: true,
-                  });
-                  setAiSettingsOpen(true);
-                }}
-                aiConfigured={isAiConfigured(aiConfig)}
-                aiBusy={aiBusy}
-                disabled={!!game.pendingColorChoice || (!turn.remaining && !lanternReady)}
-                lastScanStatus={scanStatus}
-              />
-            </div>
-            <div className="sheet-foot-row">
-              <button
-                type="button"
-                className="quick-action"
-                onClick={() => {
-                  setScanSheetOpen(false);
-                  setDrawerOpen(true);
-                }}
-              >
-                <Layers size={16} />
-                카드 덱
-              </button>
-              <button type="button" className="quick-action" onClick={openPrint}>
-                <Printer size={15} /> QR 카드 인쇄
-              </button>
-            </div>
-          </div>
-        </RaidDialog>
+        <ScanSheet game={game} turn={turn} counter={counterEst.net} lanternReady={lanternReady}
+          actions={actions} onClose={() => setScanSheetOpen(false)} onPrint={openPrint}
+          onDeck={() => { setScanSheetOpen(false); setDrawerOpen(true); }} />
       )}
 
       {infoOpen && (
@@ -817,7 +545,7 @@ export function App() {
                     type="button"
                     className="btn-ghost btn-undo"
                     onClick={handleUndo}
-                    disabled={undoStack.length === 0 || game.phase !== 'coop_turn'}
+                    disabled={!canUndo || game.phase !== 'coop_turn'}
                     title="직전 스캔 취소 (Ctrl+Z)"
                   >
                     <Undo2 size={11} />

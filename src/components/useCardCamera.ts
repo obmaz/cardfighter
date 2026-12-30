@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { AutoCapture, type AutoPhase, decodeCardQr, QrPresence } from './cardScanner';
+import { AutoCapture, type AutoPhase, decodeCardQr, QrPresence, scanRegion } from './cardScanner';
+import type { GameState } from '../types/game';
 
 interface BarcodeDetectorLike {
   detect(source: CanvasImageSource): Promise<Array<{ rawValue?: string }>>;
@@ -14,6 +15,7 @@ declare global {
 }
 
 interface CameraOptions {
+  game: GameState;
   active: boolean;
   retry: number;
   facingMode: 'user' | 'environment';
@@ -35,6 +37,7 @@ function cameraMessage(error: unknown) {
 export function useCardCamera(options: CameraOptions) {
   const { active, facingMode, retry } = options;
   const videoRef = useRef<HTMLVideoElement>(null);
+  const guideRef = useRef<HTMLDivElement>(null);
   const [error, setError] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
   const [held, setHeld] = useState(false);
@@ -43,25 +46,26 @@ export function useCardCamera(options: CameraOptions) {
   const version = useRef(0);
   const syncScanning = useRef<(() => void) | null>(null);
 
-  // Mode changes and file uploads invalidate pending native detections without
-  // restarting the camera or requesting permission again.
+  // Discard detections from the previous turn without reopening the camera
+  // or forgetting a QR that is still held in front of it.
   useLayoutEffect(() => {
-    const changed = current.current.blocked !== options.blocked || current.current.autoVision !== options.autoVision;
+    const changed = current.current.blocked !== options.blocked || current.current.autoVision !== options.autoVision
+      || current.current.game !== options.game;
     current.current = options;
     if (changed) syncScanning.current?.();
   });
 
   function capture(handsFree = false) {
     const video = videoRef.current;
-    if (current.current.blocked || !video || video.readyState < 2 || !video.videoWidth) return;
+    if (current.current.blocked || !video || video.readyState < 2 || document.hidden) return;
+    const crop = scanRegion(video, guideRef.current);
+    if (!crop) return;
     version.current++;
     const canvas = document.createElement('canvas');
-    const scale = Math.min(1, 768 / Math.max(video.videoWidth, video.videoHeight));
-    canvas.width = Math.round(video.videoWidth * scale);
-    canvas.height = Math.round(video.videoHeight * scale);
+    canvas.width = canvas.height = Math.min(crop.size, 768);
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
-    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    ctx.drawImage(video, crop.x, crop.y, crop.size, crop.size, 0, 0, canvas.width, canvas.height);
     current.current.onCapture(canvas.toDataURL('image/jpeg', 0.86), handsFree);
   }
 
@@ -121,14 +125,9 @@ export function useCardCamera(options: CameraOptions) {
       const frame = version.current;
       try {
         if (ctx && video.readyState >= 2 && video.videoWidth) {
-          const vw = video.videoWidth;
-          const vh = video.videoHeight;
-          const width = video.clientWidth;
-          const height = video.clientHeight;
-          if (!width || !height) return;
-          const scale = Math.max(width / vw, height / vh);
-          const crop = Math.min(width, height) / scale;
-          ctx.drawImage(video, (vw - crop) / 2, (vh - crop) / 2, crop, crop, 0, 0, roi.width, roi.height);
+          const crop = scanRegion(video, guideRef.current);
+          if (!crop) return;
+          ctx.drawImage(video, crop.x, crop.y, crop.size, crop.size, 0, 0, roi.width, roi.height);
           let code: string | null = null;
           if (detector) {
             try {
@@ -199,5 +198,5 @@ export function useCardCamera(options: CameraOptions) {
     };
   }, [active, facingMode, retry]);
 
-  return { videoRef, ready, error, held, phase, capture };
+  return { videoRef, guideRef, ready, error, held, phase, capture };
 }

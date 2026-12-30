@@ -4,6 +4,7 @@ import { getAllowedColors } from '../data/cards';
 import { COLOR_NAMES, ELEMENTS, forecastCard, forecastPlay } from '../engine/battleHand';
 import type { BaseColor, CardDef, GameState } from '../types/game';
 import { RaidDialog } from './RaidDialog';
+import { isFinalRound } from '../engine/roundRules';
 import { ElementEmblem } from './FantasyIcons';
 
 interface Props {
@@ -21,6 +22,7 @@ export function CardForecast({ game, card, onPlay, onClose }: Props) {
     return colors.map(color => ({ color, result: forecastPlay(game, card, color) }));
   }, [game, card]);
   const title = !card ? '피해 예측' : rows.length > 1 ? '속성 선택' : '카드 확인';
+  const lastRound = isFinalRound(game);
   return (
     <RaidDialog label={title} className="modal-backdrop" onClose={onClose} dismissOnBackdrop={!game.pendingColorChoice}>
       <div className="choice-modal raid-forecast">
@@ -45,11 +47,14 @@ export function CardForecast({ game, card, onPlay, onClose }: Props) {
                 <small>{result.effect || (card ? result.move : result.card.description)}</small>
               </span>
               <strong>{result.shield}</strong><strong>{result.body}</strong>
-              <strong data-danger={result.danger}>{result.counter}{result.danger && <small>패배 위험</small>}</strong>
+              <strong data-danger={result.danger}>{result.counter}
+                {result.danger && <small>{lastRound ? '시간 제한' : '패배 위험'}</small>}
+              </strong>
             </button>
           );
         })}
-        <p>{card ? '반격은 이 카드를 쓰고 바로 턴을 끝낼 때 받는 피해입니다.' : '원하는 줄을 누르면 그 카드를 사용합니다.'}</p>
+        <p>{lastRound ? '마지막 라운드입니다. 보스를 처치하지 못하고 턴을 끝내면 패배합니다.'
+          : card ? '반격은 이 카드를 쓰고 바로 턴을 끝낼 때 받는 피해입니다.' : '원하는 줄을 누르면 그 카드를 사용합니다.'}</p>
         {card && <button type="button" className="btn-ghost" onClick={onClose}>취소</button>}
       </div>
     </RaidDialog>

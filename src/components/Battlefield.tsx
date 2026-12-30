@@ -3,6 +3,7 @@ import { BookOpen, ChevronRight, Gem, HelpCircle, Layers, Redo2, Shield, Sparkle
 import { GAUNTLET_ORDER } from '../data/bosses';
 import { getPhaseAdvanceLabel, SYNERGY_BUTTON_LABEL } from '../engine/combatEngine';
 import { COLOR_NAMES, ELEMENTS } from '../engine/battleHand';
+import { isFinalRound, losesAtTurnEnd, roundCounter } from '../engine/roundRules';
 import type { turnProgress } from '../engine/turnPath';
 import { BossViewportPixi } from './BossViewportPixi';
 import { GearEmblem, HourglassIcon, RubyHeart, ShieldCrest } from './FantasyIcons';
@@ -90,16 +91,17 @@ function Team({ game, turn, busy, onInfo, onPlay, onSynergy }: BattleProps) {
 function Commands({ game, turn, counterDamage: net, busy, onDeck, canUndo, onUndo, canRedo, onRedo, onInfo, onAdvance }: BattleProps) {
   const { boss } = game;
   const ready = game.phase === 'coop_turn';
-  const danger = ready && net >= game.teamHp;
+  const danger = ready && losesAtTurnEnd(game, net);
+  const intent = isFinalRound(game) ? '마지막 라운드' : boss.staggered ? '반격 무효' : boss.intent.title;
   const next = getPhaseAdvanceLabel(game);
   return (
     <section className="raid-commands" aria-label="전투 조작">
       <button type="button" className="raid-intent" onClick={onInfo} data-danger={danger} title={boss.intent.description}>
         <Swords />
         <span>{ready ? (boss.staggered ? '그로기' : '예상 반격') : '받은 피해'}
-          <small>{ready ? (boss.staggered ? '반격 무효' : boss.intent.title) : '반격 완료'}</small>
+          <small>{ready ? intent : '반격 완료'}</small>
         </span>
-        <strong>{ready ? net : game.logs.find(l => l.qrCode === 'BOSS_COUNTER')?.damageDealt ?? 0}</strong>
+        <strong>{ready ? net : roundCounter(game)?.damageDealt ?? '–'}</strong>
       </button>
       <div className="raid-tools" data-redo={canRedo}>
         <button type="button" onClick={onDeck} title="카드 덱과 룬 도감 (D)" aria-label="카드 덱" aria-keyshortcuts="D"><Layers /><span>카드 덱</span></button>

@@ -1,8 +1,34 @@
 import QRCode from 'qrcode';
-import { describe, expect, it } from 'vitest';
-import { AutoCapture, decodeCardQr, QrPresence } from './cardScanner';
+import { describe, expect, it, vi } from 'vitest';
+import { AutoCapture, decodeCardQr, QrPresence, scanPhoto, scanRegion } from './cardScanner';
 
 describe('card scanner', () => {
+  it.each([
+    [720, 1280, 360, 480, 240, { x: 120, y: 400, size: 480 }],
+    [1280, 720, 480, 360, 240, { x: 400, y: 120, size: 480 }],
+    [720, 1280, 640, 320, 160, { x: 270, y: 550, size: 180 }],
+  ] as const)('limits both detectors to the guide for %d×%d video in a %d×%d preview',
+    (videoWidth, videoHeight, clientWidth, clientHeight, side, expected) => {
+      const video = { videoWidth, videoHeight, clientWidth, clientHeight };
+      expect(scanRegion(video, { clientWidth: side, clientHeight: side })).toEqual(expected);
+      expect(scanRegion(video, null)).toBeNull();
+      expect(scanRegion({ ...video, clientWidth: 0 }, video)).toBeNull();
+      expect(scanRegion({ ...video, videoHeight: 0 }, video)).toBeNull();
+    });
+
+  it('drops a photo invalidated during decoding before QR detection or AI fallback', async () => {
+    const controller = new AbortController();
+    vi.stubGlobal('Image', class {
+      async decode() { controller.abort(); }
+    });
+    try {
+      await expect(scanPhoto('data:image/png;base64,AA==', controller.signal))
+        .rejects.toMatchObject({ name: 'AbortError' });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('decodes an off-centre QR and preserves mixed case and punctuation', () => {
     const { modules } = QRCode.create('  https://example.org/Card?ID=x4A&v=1  ');
     const width = 400;
