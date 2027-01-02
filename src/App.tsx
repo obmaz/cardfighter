@@ -1,5 +1,5 @@
 import { RaidDialog } from './components/RaidDialog';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEventHandler } from 'react';
 import {
   Bot,
   Flame,
@@ -105,7 +105,7 @@ function VictoryHighlight({ game, score, record }: {
   );
 }
 
-export function App({ onExit }: { onExit: () => void }) {
+export function App({ onExit }: { onExit: MouseEventHandler<HTMLButtonElement> }) {
   const [bossId, setBossId] = useState<BossId>('vainglory_core');
   const [p1Seeker, setP1Seeker] = useState<SeekerId>('khor');
   const [p2Seeker, setP2Seeker] = useState<SeekerId>('asha');

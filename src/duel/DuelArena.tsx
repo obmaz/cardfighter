@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useState, type CSSProperties } from 'react';
+import { useEffect, useReducer, useState, type CSSProperties, type MouseEventHandler } from 'react';
 import { ArrowLeft, CircleHelp, Flame, Shield, Swords, Volume2, VolumeX } from 'lucide-react';
 import { sfx } from '../audio/sfx';
 import { RubyHeart } from '../components/FantasyIcons';
@@ -125,7 +125,7 @@ function Guide({ game }: { game: Duel }) {
   );
 }
 
-export function DuelArena({ mode, onExit }: { mode: Duel['mode']; onExit: () => void }) {
+export function DuelArena({ mode, onExit }: { mode: Duel['mode']; onExit: MouseEventHandler<HTMLButtonElement> }) {
   const [game, dispatch] = useReducer(duelReducer, mode, createDuel);
   const [help, setHelp] = useState(false);
   const [muted, setMuted] = useState(!sfx.volume);

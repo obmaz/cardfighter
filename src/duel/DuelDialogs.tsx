@@ -1,3 +1,4 @@
+import type { MouseEventHandler } from 'react';
 import { ArrowRight, Flame, RotateCcw, X } from 'lucide-react';
 import { RaidDialog } from '../components/RaidDialog';
 import { AWAKEN_AT, findTurningPoint, LANTERN, type Duel } from './rules';
@@ -27,7 +28,7 @@ export function DuelHelp({ solo, onClose }: { solo: boolean; onClose: () => void
 }
 
 export function DuelResult({ game, retry, next, onExit }: {
-  game: Duel; retry: () => void; next: () => void; onExit: () => void;
+  game: Duel; retry: () => void; next: () => void; onExit: MouseEventHandler<HTMLButtonElement>;
 }) {
   const { team, boss, history, pattern } = game;
   const won = game.phase === 'victory';
