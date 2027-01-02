@@ -17,6 +17,7 @@ export default defineConfig({
         onlyExplicitManualChunks: true,
         manualChunks(id) {
           if (!id.includes('/node_modules/')) return;
+          if (id.includes('/lucide-react/')) return 'icons';
           if (/\/node_modules\/(qrcode|jsqr|dijkstrajs)\//.test(id)) return 'qr-vendor';
           if (/\/node_modules\/(react|react-dom|scheduler)\//.test(id)) return 'react-vendor';
           return 'game-vendor';

@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 300 430">
+  <defs>
+    <linearGradient id="iron" x1="0" y1=".3" x2="1" y2=".6">
+      <stop stop-color="#29252b"/><stop offset=".16" stop-color="#6e5944"/>
+      <stop offset=".32" stop-color="#474040"/><stop offset=".63" stop-color="#322d31"/>
+      <stop offset=".82" stop-color="#14151e"/><stop offset="1" stop-color="#454048"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1=".1" x2="1" y2=".2">
+      <stop stop-color="#4f331f"/><stop offset=".18" stop-color="#be894c"/>
+      <stop offset=".28" stop-color="#ffe59c"/><stop offset=".42" stop-color="#a27340"/>
+      <stop offset=".76" stop-color="#503421"/><stop offset=".94" stop-color="#997044"/>
+      <stop offset="1" stop-color="#d9b276"/>
+    </linearGradient>
+    <linearGradient id="side" x2=".4" y2="1">
+      <stop stop-color="#b38f5f"/><stop offset=".33" stop-color="#71604c"/>
+      <stop offset="1" stop-color="#201b1d"/>
+    </linearGradient>
+    <g id="finger" stroke="#100f16" stroke-linejoin="round" stroke-width="5">
+      <path fill="url(#iron)" d="M5 70H56V124L48 151L12 147L3 116Z"/>
+      <path d="M7 116L33 123L54 120M11 130L35 137L50 134" fill="none"/>
+      <path fill="url(#gold)" d="M0 58L5 92L34 105L60 94L62 58Z"/>
+      <path fill="url(#iron)" d="M0 25L12 6L46 1L60 16L62 77L34 92L3 79Z"/>
+      <path d="M2 26L14 8L46 4L58 17L47 22L14 26L7 75Z" fill="url(#side)" stroke="none"/>
+      <path d="M59 19L48 28L47 65L34 88L59 75Z" fill="#171720" stroke="none"/>
+      <path d="M6 23L16 10L42 6M12 81L34 91L52 82" fill="none" stroke="#ffe2a3" stroke-width="2.5"/>
+      <path fill="url(#gold)" stroke-width="3" d="M14 42L32 27L48 39L31 75Z"/>
+      <path fill="#191921" stroke="none" d="M21 43L31 34L40 42L31 62Z"/>
+      <path fill="#90ddff" stroke="none" d="M25 44L31 38L36 43L31 54Z"/>
+    </g>
+    <g id="bolt"><circle r="9" fill="#100f17"/><circle r="6" fill="url(#gold)"/><path d="M-3 2L3-2" stroke="#362625" stroke-width="2"/></g>
+  </defs>
+  <g stroke="#0c0d15" stroke-linejoin="round" stroke-width="6">
+    <path fill="url(#iron)" d="M78 199L243 156L295 366L240 426L133 421L70 267Z"/>
+    <path fill="#141419" d="M95 269L158 284L177 395L141 388Z"/>
+    <path fill="url(#gold)" d="M110 370Q220 416 289 330L294 361Q223 444 123 399Z"/>
+    <path fill="url(#iron)" d="M64 55L221 33L279 58L278 155L256 219L200 245L94 233L27 164L19 100Z"/>
+    <use xlink:href="#finger" transform="translate(35 28) rotate(-6)"/>
+    <use xlink:href="#finger" transform="translate(98 13) rotate(-3) scale(1.07)"/>
+    <use xlink:href="#finger" transform="translate(166 16) rotate(2)"/>
+    <use xlink:href="#finger" transform="translate(229 36) rotate(8) scale(.88)"/>
+    <path fill="url(#iron)" d="M63 144L124 169L246 141L259 170L239 223L157 257L85 239Z"/>
+    <path fill="url(#gold)" d="M66 115L22 111L8 148L34 202L90 222L173 193L165 151L106 135Z"/>
+    <path fill="url(#iron)" d="M56 113L103 124L115 156L102 188L71 205L32 188L15 146L29 118Z"/>
+    <path d="M21 148L32 122L55 118L84 125L43 134L34 170Z" fill="url(#side)" stroke="none"/>
+    <path fill="url(#iron)" d="M108 122L161 128L181 144L180 170L133 190L103 178L111 156Z"/>
+    <path fill="url(#gold)" d="M55 209L149 230L255 185L278 207L255 250L163 299L70 273L50 243Z"/>
+    <path fill="url(#iron)" d="M59 229L149 247L271 204L265 235L160 284L67 260Z"/>
+    <path d="M62 216L149 236L250 193" fill="none" stroke="#ffdfa2" stroke-width="3"/>
+    <use xlink:href="#bolt" x="91" y="249"/><use xlink:href="#bolt" x="241" y="231"/>
+    <path fill="url(#gold)" d="M107 247L154 210L206 233L213 287L170 333L118 307Z"/>
+    <path fill="#142035" d="M121 252L155 226L194 243L200 282L169 313L131 297Z"/>
+    <path fill="#499bc9" stroke="#aae2ff" stroke-width="3" d="M136 259L158 238L185 251L167 300Z"/>
+    <path fill="#ecfeff" stroke="none" d="M136 259L158 238L160 261L167 300Z"/>
+  </g>
+</svg>

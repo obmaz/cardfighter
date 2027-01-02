@@ -105,7 +105,7 @@ function VictoryHighlight({ game, score, record }: {
   );
 }
 
-export function App() {
+export function App({ onExit }: { onExit: () => void }) {
   const [bossId, setBossId] = useState<BossId>('vainglory_core');
   const [p1Seeker, setP1Seeker] = useState<SeekerId>('khor');
   const [p2Seeker, setP2Seeker] = useState<SeekerId>('asha');
@@ -268,6 +268,13 @@ export function App() {
                   {game.boss.name} · R{game.round}/{game.maxRounds} · {PHASE_LABEL[game.phase]}
                 </span>
               </div>
+              <button type="button" className="menu-item" onClick={onExit}>
+                <RotateCcw size={18} className="menu-icon" />
+                <span className="menu-item-text">
+                  <strong>모드 선택으로</strong>
+                  <small>레이드 종료 · 30초 결투 또는 QR 카드 레이드</small>
+                </span>
+              </button>
 
               <button
                 type="button"
@@ -848,6 +855,7 @@ export function App() {
               >
                 보스 변경
               </button>
+              <button type="button" className="btn-ghost" onClick={onExit}>모드 선택</button>
             </div>
           </div>
         </RaidDialog>

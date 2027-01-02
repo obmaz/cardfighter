@@ -1,0 +1,475 @@
+.duel {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-rows: auto auto minmax(144px,1fr) auto;
+  grid-template-columns: 100%;
+  height: 100dvh;
+  overflow: hidden;
+  padding: max(env(safe-area-inset-top), 2.5dvh) env(safe-area-inset-right) max(env(safe-area-inset-bottom), 3.5dvh) env(safe-area-inset-left);
+  background:
+    radial-gradient(ellipse at 50% 40%, transparent 17%, #080b15a6 72%, #060911 100%),
+    linear-gradient(#080914f5, #0a111b44 36%, #080c1588 59%, #080b13 91%),
+    url('/assets/arena_bg.jpg') center 48% / cover;
+  word-break: keep-all;
+  color: var(--ivory);
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.duel button {
+  touch-action: manipulation;
+  color: inherit;
+}
+.duel button:focus-visible { outline: 3px solid #fff2b4; outline-offset: 2px; }
+.duel button:enabled:active { scale: .96; }
+@media (hover:hover) {
+  .duel button:enabled:hover { filter: brightness(1.18); }
+}
+.duel-header {
+  width: min(94%, 1320px);
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: 1fr min(46vw, 550px) 1fr;
+  align-items: start;
+}
+.duel-header button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid #ddb8768f;
+  background: #111728b8;
+  color: var(--gold);
+  border-radius: 50%;
+}
+.duel-tools { display: flex; gap: 8px; justify-content: end; }
+.duel-heading { text-align: center; text-shadow: 0 2px 4px #000; }
+.duel-heading h1 {
+  margin: 0 0 .35em;
+  font-size: clamp(19px, 3.2dvh, 30px);
+  font-weight: 850;
+  letter-spacing: .04em;
+}
+.duel-track {
+  height: clamp(20px, 2.8dvh, 26px);
+  position: relative;
+  background: #20151c;
+  border: 1px solid #d2a363;
+  border-radius: 4px;
+  overflow: hidden;
+  box-shadow: 0 0 0 3px #1c1213, 0 4px 16px #0008;
+}
+.duel-track i {
+  position: absolute;
+  inset: 1px;
+  width: max(0px, calc(var(--duel-hp) - 2px));
+  background: linear-gradient(#ff9d60, #cd391f 33%, #841319);
+  transition: width .27s ease-out;
+}
+.duel[data-awake=true] .duel-track i { background: linear-gradient(#ffc084,#eb4924 44%,#b32819); }
+.duel-track::before, .duel-track::after, .duel-track b { content:""; position:absolute; inset:0; }
+.duel-track::after { background: repeating-linear-gradient(90deg, #0005 0 1px, transparent 1px 6.25%); }
+.duel-track::before { z-index: 1; left: 50%; width: 2px; background: #fee097; }
+.duel-track b {
+  display:grid;
+  place-items:center;
+  background: radial-gradient(ellipse 12% 200%, #290e13 25%, transparent);
+  font: bold clamp(13px,1.9dvh,17px)/1 Georgia,serif;
+  z-index: 2;
+}
+.duel-forecast, .duel-forecast ol, .duel-vitals, .duel-vitals div, .duel-guide, .duel-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.duel-forecast {
+  z-index: 1;
+  gap: clamp(12px,2.2vw,26px);
+  margin-top: clamp(14px, 2.3dvh, 24px);
+  font-size: clamp(13px,1.85dvh,17px);
+  font-weight: 700;
+  text-shadow: 0 1px 5px #000, 0 1px 7px #000;
+}
+.duel-forecast > span { flex: 1; color: var(--gold); }
+.duel-forecast > span:first-child { text-align:right; }
+.duel-forecast ol { gap: 19px; list-style:none; padding:0; margin:0; }
+.duel-forecast li {
+  --size: clamp(30px,4.5dvh,44px);
+  display: grid;
+  place-items: center;
+  position: relative;
+  width: var(--size);
+  height: var(--size);
+  background: linear-gradient(135deg,#2a3447,#0a0f1b);
+  color: #e2dece;
+  border: 1px solid #bc986e;
+  border-radius: 5px;
+  transform: rotate(45deg) scale(.86);
+}
+.duel-forecast li[aria-current] {
+  transform: rotate(45deg);
+  border-color: #fff1b4;
+  background: linear-gradient(135deg,#d37531,#731b12);
+  color: #ffedc0;
+  box-shadow: inset 0 0 0 3px #5c2419, 0 0 20px #ff903d96;
+}
+.duel-forecast li[data-past=true] { opacity: .46; }
+.duel-forecast b { transform: rotate(-45deg); font: bold calc(.66 * var(--size))/1 Georgia,serif; }
+
+/* Both targets share the portrait's coordinate system. The gauntlet pivots at its cuff. */
+.duel-field { container-type: size; position: relative; pointer-events:none; }
+.duel-rig {
+  width: min(108cqw,122cqh,960px);
+  aspect-ratio: 1;
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%,-42%);
+}
+.duel-body { position:absolute; inset:0; }
+.duel-golem, .duel-arm, .duel-core-glow { position: absolute; }
+.duel-golem {
+  left: -4%;
+  width: 100%;
+  mask-image: linear-gradient(black 63%,transparent 91%), linear-gradient(90deg,transparent,black 3% 96%,transparent);
+  mask-composite: intersect;
+}
+.duel-core-glow {
+  top: 31%;
+  left: 28%;
+  width: 36%;
+  height: 41%;
+  background: radial-gradient(ellipse, #ffcc4e85, #ff350953 40%, transparent 68%);
+  mix-blend-mode: screen;
+}
+.duel-arm {
+  width: 40%;
+  left: 59%;
+  top: 32%;
+  transform-origin: 66% 83%;
+  filter: drop-shadow(-5px 6px 6px #080913ce);
+}
+.duel-arm img { width:100%; mask-image: linear-gradient(black 61%, transparent 98%); }
+.duel-field[data-power="4"] .duel-arm { filter: drop-shadow(-3px 0 12px #ff8232ba); }
+.duel .core { --light: #ff9b6b; --mid: #ab3d22; --dark: #3c100d; }
+.duel .fist { --light: #88e1ff; --mid: #2173a1; --dark: #0d2242; }
+.duel .duel-mark {
+  padding:0;
+  display:grid;
+  place-items:center;
+  position:absolute;
+  top: 51%;
+  left: 46%;
+  width: max(48px, 20%);
+  aspect-ratio: 1;
+  transform:translate(-50%,-50%);
+  background:none;
+  border-radius: 50%;
+  opacity: 1;
+}
+.duel button.duel-mark { pointer-events:auto; }
+.duel .duel-mark.fist { left: 79%; top: 50%; }
+.duel-mark i {
+  position:absolute;
+  inset: 3%;
+  border: 2px solid var(--light);
+  outline: 1px solid #fff9;
+  outline-offset: 4px;
+  border-radius:50%;
+  box-shadow: 0 0 10px var(--mid), inset 0 0 14px var(--mid);
+}
+.duel-mark i::before, .duel-mark i::after {
+  content:"";
+  position:absolute;
+  inset: 8% -6%;
+  border-inline: 4px solid var(--light);
+  border-radius: 50%;
+  filter: drop-shadow(0 0 4px var(--mid));
+}
+.duel-mark i::after { transform:rotate(90deg); }
+.duel-mark span {
+  position:absolute;
+  top:109%;
+  font-size: clamp(13px,2.1dvh,20px);
+  line-height:1;
+  font-weight:800;
+  padding:.38em .85em;
+  background: linear-gradient(110deg,var(--dark),#101422eb);
+  border: 1px solid var(--light);
+  border-radius: 4px;
+  box-shadow: 0 3px 8px #0009;
+  color: #fff;
+  white-space: nowrap;
+}
+.duel-mark.marked i { background: radial-gradient(transparent 45%, var(--light)); box-shadow:0 0 18px var(--light); }
+.duel-mark.marked span { background:var(--light); color:#14121a; }
+.duel-spark {
+  position:absolute;
+  width:145%;
+  aspect-ratio:1;
+  background:radial-gradient(white 8%,var(--light) 45%,transparent 69%);
+  clip-path:polygon(50% 0,54% 40%,81% 14%,60% 44%,100% 50%,59% 54%,86% 87%,54% 60%,50% 100%,46% 58%,9% 90%,40% 53%,0 50%,42% 45%,17% 14%,47% 40%);
+  opacity:0;
+}
+.duel:not([data-phase="aim"]) .duel-mark { visibility:hidden; }
+.duel-impact, .duel-beam {
+  position:absolute;
+  top: 46%;
+  left: 46%;
+  text-align:center;
+  transform:translate(-50%,-50%);
+  color:#fff5bc;
+  text-shadow:0 3px 2px #401010, 0 0 14px #f51;
+  font-size: clamp(20px,4dvh,40px);
+}
+.duel-impact b, .duel-beam b { display:block; font:italic 900 2em/1 'SJ Exo',serif; }
+.duel-impact span { font-weight:900; }
+.duel-beam::before {
+  content:"";
+  position: absolute;
+  left:15%;
+  top:45%;
+  width:70%;
+  height: 55dvh;
+  background:linear-gradient(90deg,transparent,#ffbb44,#fffee4 45% 55%,#ffbb44,transparent);
+  filter:drop-shadow(0 0 24px orange);
+  transform-origin:top;
+  z-index:-1;
+}
+
+/* Health and lantern stay visible together underneath the opponent. */
+.duel-dock {
+  position:relative;
+  margin: auto;
+  width: min(94%, 740px);
+  text-align:center;
+  text-shadow: 0 2px 5px #000;
+}
+.duel-vitals {
+  width: min(100%,480px);
+  margin: 0 auto;
+  padding: .32em .7em;
+  justify-content: space-evenly;
+  background: linear-gradient(90deg,transparent,#0a101ef2 13% 87%,transparent);
+  border-block: 1px solid;
+  border-image: linear-gradient(90deg,transparent,#bd945a 23% 77%,transparent) 1;
+}
+.duel-vitals div { gap:4px; color: var(--gold); font-size:clamp(13px,1.85dvh,17px); font-weight:750; }
+.duel-vitals img { width:clamp(23px,3.9dvh,38px); height:auto; display:block; }
+.duel-vitals [data-empty=true] { filter:grayscale(1); opacity:.32; }
+.duel-vitals i {
+  width:.75em;
+  height:.75em;
+  transform:rotate(45deg);
+  border:1px solid #9d8459;
+  background:#322c25;
+  margin-inline:.13em;
+}
+.duel-vitals i[data-lit=true] { background:#ffda7d; box-shadow:0 0 9px #ffb430; border-color:#fff8cd; }
+.duel-vitals b { padding-left:.2em; }
+.duel-guide {
+  gap:.7em;
+  height:clamp(43px,6.5dvh,70px);
+  font-size:clamp(13px,2.04dvh,19px);
+  line-height:1.28;
+  font-weight: 600;
+}
+.duel-guide strong { color:var(--gold); white-space:nowrap; }
+.duel-controls { gap: clamp(10px,2vw,20px); margin:auto; }
+.duel[data-mode=solo] .duel-controls { max-width:490px; }
+.duel-pad {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap: 7px;
+  flex:1;
+  position:relative;
+}
+.duel-pad > strong {
+  grid-column:1 / -1;
+  font-size:14px;
+  color:var(--gold);
+}
+.duel-pad[data-active=false] { opacity:.62; }
+.duel-pad button:disabled { opacity: 1; }
+.duel .duel-strike {
+  position:relative;
+  display:grid;
+  justify-items:center;
+  align-content:center;
+  gap:5px;
+  padding: 5px;
+  min-height:clamp(90px,13dvh,124px);
+  border-radius:10px;
+  border:1px solid var(--light);
+  background:
+    radial-gradient(ellipse at 50% -5%,var(--mid),transparent 83%),
+    linear-gradient(var(--dark),#0a0e18);
+  box-shadow: inset 0 0 0 3px var(--dark),inset 0 0 0 4px #fcd7af55,0 5px 14px #0009;
+  text-shadow:0 2px 5px #000;
+  font-size:clamp(17px,2.7dvh,25px);
+  font-weight:800;
+}
+.duel-strike svg { width: 1.2em; height: 1.2em; color: var(--light); }
+.duel-strike kbd {
+  position:absolute;
+  left:12px;
+  top:11px;
+  font:600 13px/1 system-ui;
+  border:1px solid #fff6;
+  border-radius:4px;
+  padding:3px 5px;
+  color:#fffd;
+}
+.duel-strike small { font-size:clamp(13px,1.8dvh,16px); color:var(--light); font-weight:650; }
+.duel-strike small span + span { margin-left:.55em; }
+.duel-strike em {
+  position:absolute;
+  top:0;
+  left:50%;
+  transform:translate(-50%,-42%);
+  font-style:normal;
+  white-space:nowrap;
+  color:#331504;
+  text-shadow:none;
+  font-size:12px;
+  padding:2px 6px;
+  border-radius:4px;
+  background:#ffce72;
+  box-shadow:0 1px 8px #2008;
+}
+.duel-strike small[data-lethal=true] span:last-child { color:#ff9e8d; }
+.duel-sheet { align-items:stretch; }
+.duel-sheet p, .duel-sheet dl { margin:0; line-height:1.6; }
+.duel-sheet-top, .duel-sheet-links { display:flex; justify-content:space-between; align-items:center; }
+.duel-sheet dl { display:grid; grid-template-columns:auto 1fr; gap:9px 1em; padding:1em; font-size:14px; background:#080a145e; }
+.duel-sheet dt, .duel-sheet small { color:var(--gold); }
+.duel-sheet dd { margin:0; }
+.duel-sheet .btn-phase-next { min-height:48px; display:flex; align-items:center; justify-content:center; gap:8px; }
+.duel-outcome { text-align:center; }
+.duel-outcome .duel-sheet-links { justify-content:space-around; }
+.duel-sheet-links button { min-height:44px; background:none; font-size:14px; }
+.duel-recap { display:flex; gap:6px; }
+.duel-recap div {
+  flex:1;
+  display:grid;
+  gap:10px;
+  padding:12px 0;
+  font-size:clamp(13px,3.6vw,16px);
+  background: #080b14a6;
+  border-block:1px solid #e7c08744;
+}
+.duel-recap strong { display:flex; gap:.5em; justify-content:center; }
+.duel-recap span[data-turning=true] { color:#ffcc77; text-decoration:underline; text-underline-offset:4px; }
+.duel-outcome .duel-hint { color:var(--gold); font-size:15px; }
+
+@media (pointer:coarse), (max-width:650px) {
+  .duel-strike kbd { display:none; }
+}
+@media (max-width:650px) {
+  .duel-header { grid-template-columns: 50px 1fr 50px; position:relative; align-items:center; }
+  .duel-heading { padding-inline:6px; }
+  .duel-heading h1 { font-size:clamp(17px,5vw,22px); }
+  .duel-tools button:first-child { position:absolute; right:0; top:calc(100% + 5px); z-index:2; }
+  .duel-forecast { width:calc(100% - 116px); margin-inline:auto; gap:10px; font-size:12px; }
+  .duel-forecast ol { gap:12px; }
+  .duel-forecast li { --size:28px; }
+  .duel-forecast span { max-width: 70px; }
+  .duel-forecast span:last-child { text-align:left; }
+  .duel[data-mode=coop] .duel-strike { min-height:108px; gap:4px; font-size:17px; }
+  .duel[data-mode=coop] .duel-strike small { font-size:12px; }
+  .duel[data-mode=coop] .duel-strike small span { display:block; margin:0; }
+  .duel[data-mode=coop] .duel-strike svg { width:19px; height:19px; }
+}
+@media (max-width:375px) {
+  .duel-vitals { padding-inline:0; }
+  .duel-vitals img { width:23px; }
+  .duel-forecast { gap:7px; }
+  .duel-guide { font-size:12px; }
+  .duel-forecast li { --size:24px; }
+  .duel-arm { left:58%; }
+}
+@media (max-height:535px) {
+  .duel { padding-block:6px; }
+  .duel-header { align-items:center; }
+  .duel-heading h1 { font-size:16px; margin-bottom:4px; }
+  .duel-forecast { margin-top:9px; font-size:12px; }
+  .duel-forecast li { --size:24px; }
+  .duel-vitals { padding-block:2px; }
+  .duel-guide { height:31px; font-size:12px; }
+  .duel .duel-strike, .duel[data-mode=coop] .duel-strike { min-height:58px; font-size:16px; gap:2px; }
+  .duel-strike svg, .duel-strike kbd { display:none; }
+  .duel-pad { gap:3px; }
+  .duel-strike small { font-size:12px; }
+  .duel-strike em { font-size:11px; padding-block:0; }
+  .duel[data-mode=coop] .duel-strike { min-height:68px; }
+  .duel .duel-mark span { top:101%; font-size:11px; }
+}
+@media (max-height:440px) and (min-width:530px) {
+  .duel { grid-template-rows:auto minmax(160px,1fr) auto; }
+  .duel-forecast { position:absolute; left:3vw; top:28%; flex-direction:column; width:22%; }
+  .duel-vitals { position:absolute; right:0; bottom:calc(100% + 14dvh); width:22%; flex-direction:column; gap:8px; }
+  .duel-guide { height:26px; }
+  .duel[data-mode=coop] .duel-strike { min-height:58px; }
+  .duel[data-mode=coop] .duel-strike small span { display:inline; }
+  .duel[data-mode=coop] .duel-strike small span + span { margin-left:4px; }
+  .duel-tools button:first-child { position:static; }
+  .duel-header { grid-template-columns:1fr 45vw 1fr; }
+}
+@media (max-height:359px) {
+  .duel { overflow-y:auto; }
+}
+
+@media (prefers-reduced-motion:no-preference) {
+  .duel-arm img { animation:duel-wind 3s ease-in-out infinite alternate; }
+  .duel-field[data-power="4"] .duel-arm img { animation-duration:.85s; }
+  .duel-core-glow { animation:duel-ember 2.1s ease-in-out infinite alternate; }
+  .duel[data-awake=true] .duel-core-glow { animation-duration:.64s; }
+  .duel[data-phase=impact] .duel-body { animation:duel-recoil .56s ease-out; }
+  .duel-field[data-action] .duel-arm { animation:duel-punch .78s ease-out; }
+  .duel-field[data-action=split] .duel-arm { animation-name:duel-parry; }
+  .duel-field[data-action=fist] .duel-arm { animation-name:duel-reflect; }
+  .duel-impact, .duel-beam { animation:duel-burst .78s both; }
+  .duel-beam::before { animation:duel-fire .64s both; }
+  .duel-mark.marked i { animation:duel-lock .22s ease-out; }
+  .duel-spark { animation:duel-flash .26s ease-out; }
+  .duel[data-phase=aim] [data-critical=true] span:first-child { animation:duel-pulse 1.3s ease-out infinite; }
+  .duel[data-phase=victory] .duel-body { opacity:.3; transform:translateY(10%); }
+  .duel[data-phase=victory] .duel-arm img, .duel[data-phase=defeat] .duel-arm img,
+  .duel[data-phase=victory] .duel-core-glow, .duel[data-phase=defeat] .duel-core-glow { animation:none; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .duel-track i { transition:none; }
+}
+@keyframes duel-wind { to { transform:translateY(-3%) rotate(3deg); } }
+@keyframes duel-ember { to { opacity:.2; } }
+@keyframes duel-recoil {
+  8%,16% { transform:translateY(-2%) scale(.965); filter:brightness(1.6); }
+  40% { transform:none; }
+}
+@keyframes duel-punch {
+  30% { transform:translate(8%, -3%) rotate(12deg); }
+  58% { transform:translate(-54%,40%) scale(1.72) rotate(-18deg); }
+}
+@keyframes duel-parry { 42% { transform:translate(-10%,8%) scale(1.15); } 65% { transform:translate(44%,3%) rotate(28deg); } }
+@keyframes duel-reflect {
+  22% { transform:translate(16%,3%) rotate(16deg); }
+  48%,57% { transform:translate(-77%,4%) rotate(-12deg); filter:drop-shadow(0 0 14px #7fe1ff) brightness(1.7); }
+}
+@keyframes duel-burst {
+  from { opacity:0; transform:translate(-50%,0) scale(.7); }
+  19% { opacity:1; transform:translate(-50%,-50%) scale(1.18); }
+  80% { opacity:1; }
+  to { opacity:0; transform:translate(-50%,-95%); }
+}
+@keyframes duel-fire { from { transform:scaleX(0); } 35% { transform:scaleX(2); } to { transform:scaleX(0); } }
+@keyframes duel-lock { from { transform:scale(1.32); } }
+@keyframes duel-pulse {
+  12%, 32% { transform:scale(1.19); filter:drop-shadow(0 0 6px #ff3967); }
+  23%, 45% { transform:none; }
+}
+@keyframes duel-flash {
+  from { opacity:1; transform:scale(.38) rotate(-18deg); }
+  36% { opacity:1; }
+  to { opacity:0; transform:scale(1.25) rotate(7deg); }
+}

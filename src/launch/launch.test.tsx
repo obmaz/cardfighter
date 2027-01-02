@@ -51,6 +51,9 @@ it('flips all eight cards in order and finishes on the last letter', () => {
 
   const html = renderToStaticMarkup(<GameTitle onStart={vi.fn()} />);
   expect(html).toContain('AETHERIA · 비전 보스 레이드 · 전투 시작');
+  expect(html).toContain('혼자 도전');
+  expect(html).toContain('2인 협동');
+  expect(html).toContain('QR 카드 레이드');
   expect(html.match(/class="title-face"/g)).toHaveLength(8);
   expect(html).not.toMatch(/<canvas|<video|<image|<img|undefined/);
 });

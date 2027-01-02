@@ -145,6 +145,14 @@ export function battleTip(game: GameState, turn = turnProgress(game)): string {
   const lantern = game.players.some(p => p.lanternCharged);
   if (game.synergyGauge >= 100 && boss.hp <= 10) return '성좌 공명으로 확정 처치!';
   if (lantern && boss.hp <= 12) return '랜턴으로 확정 처치!';
+  if (game.synergyGauge >= 100 && !boss.phase2Triggered && !boss.staggered && !game.pendingColorChoice) {
+    const next = triggerSynergyUltimate(game).state;
+    if (next.boss.phase !== boss.phase) {
+      const before = estimateBossCounter(boss, game.teamProtection).net;
+      const after = estimateBossCounter(next.boss, next.teamProtection).net;
+      return `공명 시 각성 · 종료 시 반격 ${before} → ${after}`;
+    }
+  }
   if (isFinalRound(game)) return '마지막 라운드 · 턴 종료 전에 보스를 처치하세요';
   const seal = abyssSeal(game);
   if (seal && !seal.complete && turn.remaining > 0) {

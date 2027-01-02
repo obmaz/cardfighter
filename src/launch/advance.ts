@@ -23,6 +23,11 @@ export function listenForAdvance(advance: () => void) {
   function onKey(event: KeyboardEvent) {
     if (event.defaultPrevented || event.isComposing || event.metaKey || event.ctrlKey || event.altKey) return;
     if (event.key !== 'Enter' && event.key !== ' ' && event.key !== 'Escape') return;
+    // Let a focused mode button receive its own native keyboard activation.
+    if (event.key !== 'Escape' && (event.target as HTMLElement | null)?.closest?.('[data-mode]')) {
+      if (event.repeat) event.preventDefault();
+      return;
+    }
     // Suppress the native button click too, especially on a held Enter key.
     event.preventDefault();
     if (!event.repeat) advance();

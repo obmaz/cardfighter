@@ -1,7 +1,20 @@
 import { expect, it, vi } from 'vitest';
-import { ELEMENTS, forecastCard, hitSummary, quickCard, upcomingWeakness } from '../battleHand';
+import { battleTip, ELEMENTS, forecastCard, hitSummary, quickCard, upcomingWeakness } from '../battleHand';
 import * as engine from '../combatEngine';
 import { createInitialGameState, resolveBossCounterPhase, scanCard, startNextRound } from '../combatEngine';
+
+it('warns before using charged synergy at the end of a turn without changing the battle', () => {
+  const game = createInitialGameState();
+  game.boss.shields = { red: 0, green: 0, blue: 3 };
+  game.boss.hp = 30;
+  game.synergyGauge = 100;
+  game.roundPlays = Array.from({ length: 3 }, () => ({ color: 'red', finisher: false }));
+  const before = structuredClone(game);
+  expect(battleTip(game)).toContain('각성 · 종료 시 반격 5 → 14');
+  expect(game).toEqual(before);
+  game.boss.staggered = true;
+  expect(battleTip(game)).not.toContain('각성');
+});
 
 it('splits shield and health before awakening, even when shields regenerate', () => {
   const game = createInitialGameState();

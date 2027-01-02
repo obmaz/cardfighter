@@ -1,34 +1,51 @@
-import { useCallback, useEffect, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useState, type CSSProperties, type MouseEvent } from 'react';
+import { ScanLine, UserRound, UsersRound } from 'lucide-react';
 import { guardStartTap, listenForAdvance } from './advance';
 import { TitleArt } from './TitleArt';
 import { timing, TITLE } from './sequence';
 import './title.css';
 
-interface GameTitleProps {
-  onStart: () => Promise<void>;
-}
+export type PlayMode = 'solo' | 'coop' | 'raid';
+interface GameTitleProps { onStart: (mode: PlayMode) => Promise<void> }
 
 export function GameTitle({ onStart }: GameTitleProps) {
   const [phase, setPhase] = useState<'ready' | 'loading' | 'failed'>('ready');
-  const start = useCallback(() => {
+  const start = useCallback((mode: PlayMode = 'solo') => {
     if (phase === 'failed') return window.location.reload();
     if (phase === 'loading') return;
     setPhase('loading');
-    void onStart().catch(() => setPhase('failed'));
+    void onStart(mode).catch(() => setPhase('failed'));
   }, [onStart, phase]);
 
   useEffect(() => listenForAdvance(start), [start]);
 
-  const label = phase === 'ready' ? '전투 시작' : phase === 'loading' ? '전투 준비 중…' : '연결 확인 후 다시 시도';
+  const choose = (event: MouseEvent, mode: PlayMode) => {
+    if (phase === 'ready') guardStartTap(event);
+    start(mode);
+  };
   return (
-    <button type="button" id="game-title" aria-label={`${TITLE} · 비전 보스 레이드 · ${label}`}
+    <main id="game-title" aria-label={`${TITLE} · 비전 보스 레이드 · 전투 시작`}
+      aria-busy={phase === 'loading'} style={timing as CSSProperties}
       onClick={event => {
-        if (phase === 'ready') guardStartTap(event);
-        start();
-      }} aria-busy={phase === 'loading'} style={timing as CSSProperties}>
+        if (!(event.target as Element).closest('button')) choose(event, 'solo');
+      }}>
       <TitleArt />
-      <span className="title-subtitle">비전 보스 레이드</span>
-      <span className="title-prompt" role="status">{label}</span>
-    </button>
+      <span className="title-subtitle">30초 태엽 결투</span>
+      <div className="title-options">
+        {phase === 'ready' ? <>
+          <button type="button" data-mode="solo" className="title-prompt" onClick={e => choose(e, 'solo')}>
+            <UserRound />혼자 도전
+          </button>
+          <button type="button" data-mode="coop" className="title-prompt" onClick={e => choose(e, 'coop')}>
+            <UsersRound />2인 협동
+          </button>
+          <button type="button" data-mode="raid" className="title-raid" onClick={e => choose(e, 'raid')}>
+            <ScanLine />QR 카드 레이드
+          </button>
+        </> : <button type="button" className="title-raid" disabled={phase === 'loading'} onClick={() => start()}>
+          {phase === 'loading' ? '전투 준비 중…' : '연결 확인 후 다시 시도'}
+        </button>}
+      </div>
+    </main>
   );
 }

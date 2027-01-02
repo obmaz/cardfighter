@@ -982,6 +982,7 @@ button:disabled {
   font-size: 13px;
 }
 .setup-footer .btn-phase-next { flex: 1; }
+.result-actions { flex-wrap: wrap; }
 
 /* MODALS & DRAWER */
 .modal-backdrop {
