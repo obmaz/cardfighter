@@ -169,7 +169,7 @@ export const Battlefield = memo(function Battlefield(props: BattleProps) {
         {boss.isUnstable && <span>불안정 ×1.5</span>}
         {boss.challenges.length > 0 && <button type="button" onClick={onInfo}><BookOpen size={14} />방해 {boss.challenges.length}</button>}
       </div>
-      {status && <div key={game.nextEventId + status.text}>
+      {status && <div className="raid-notices" key={game.nextEventId + status.text}>
         <div className="raid-feedback" role="status" data-quote={!!quote}
           data-error={status.isError} data-discovery={status.discovery}>
           {status.discovery && <Gem size={20} aria-hidden="true" />}{status.text}

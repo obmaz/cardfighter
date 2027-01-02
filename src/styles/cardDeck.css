@@ -1,11 +1,7 @@
-dialog.card-deck-dialog {
-  padding: 8px;
-}
-
 .card-deck-dialog .drawer-panel {
   width: min(100%, 940px);
   min-width: 0;
-  max-height: min(92dvh, 880px);
+  max-height: min(92dvh, 880px, 100%);
   padding: 12px;
   gap: 8px;
   overflow-y: auto;
@@ -154,6 +150,16 @@ dialog.card-deck-dialog {
 
 .deck-qr-dialog p { margin: 0; }
 .deck-qr-dialog button { width: 100%; }
+
+@media (max-height: 460px) and (min-width: 480px) {
+  .deck-qr-dialog .qr-preview-box {
+    display: grid;
+    grid-template-columns: min(52%, 240px) 1fr;
+    width: min(100%, 510px);
+    padding: 12px;
+  }
+  .deck-qr-dialog .qr-preview-img { grid-area: 1 / 1 / 4 / 2; }
+}
 
 .rune-collection {
   padding: 12px;

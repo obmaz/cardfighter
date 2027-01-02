@@ -139,11 +139,10 @@
 }
 
 @media screen and (max-width: 680px) {
-  dialog.raid-dialog.print-deck { padding: 6px; }
   .print-deck-panel { max-width: 440px; }
-  .print-deck-preview { padding: 8px; }
-  .print-deck-title, .print-deck-footer { padding: 8px 10px; }
-  .print-deck-options { margin: 0 8px 8px; }
+  .print-deck-preview { padding: 10px; }
+  .print-deck-title, .print-deck-footer { padding: 10px; }
+  .print-deck-options { margin: 0 10px 10px; }
   .print-deck-footer button { padding: 0 8px; }
 }
 

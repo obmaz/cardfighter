@@ -2,13 +2,13 @@
   position: fixed;
   inset: 0;
   width: 100%;
-  height: 100%;
+  height: 100dvh;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
-  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  padding: var(--screen-top) var(--safe-side) var(--screen-bottom);
   border: 0;
   margin: 0;
   background: #0b0e17;
@@ -51,7 +51,7 @@
 }
 .title-subtitle::after { transform: scaleX(-1); }
 .title-options {
-  width: min(92%, 416px);
+  width: min(100% - 2 * var(--gutter), 416px);
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 10px;
