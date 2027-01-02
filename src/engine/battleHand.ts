@@ -8,6 +8,11 @@ import { abyssSeal, turnProgress } from './turnPath';
 export const ELEMENTS = ['red', 'green', 'blue'] as const;
 export const COLOR_NAMES = { red: '빨강', green: '초록', blue: '파랑', lantern: '랜턴' };
 
+// A charged lantern is still playable after the last elemental card.
+export function canUseScanner(game: GameState, turn = turnProgress(game)) {
+  return game.phase === 'coop_turn' && (turn.remaining > 0 || game.players.some(p => p.lanternCharged));
+}
+
 export function hitSummary(hit: ScanLogEntry) {
   const shield = hit.shieldDamage ?? 0;
   if (!hit.damageDealt) return '무적 · 랜턴 필요';

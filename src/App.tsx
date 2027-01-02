@@ -49,7 +49,7 @@ import { ElementEmblem } from './components/FantasyIcons';
 import { Battlefield } from './components/Battlefield';
 import { PrintDeck } from './components/PrintDeck';
 import { turnProgress } from './engine/turnPath';
-import { COLOR_NAMES as COLOR_KO, hitSummary } from './engine/battleHand';
+import { canUseScanner, COLOR_NAMES as COLOR_KO, hitSummary } from './engine/battleHand';
 import { ScanSheet } from './components/ScanSheet';
 import { TurnWarning } from './components/TurnWarning';
 import { QrTestDrawer, type DeckTab } from './components/QrTestDrawer';
@@ -141,15 +141,14 @@ export function App({ onExit }: { onExit: MouseEventHandler<HTMLButtonElement> }
     if (game.phase === 'victory' && !victoryRecordedRef.current) {
       victoryRecordedRef.current = true;
       setCodex(recordVictoryToCodex(game));
-      setScanSheetOpen(false);
     }
   }, [game]);
 
   const turn = useMemo(() => turnProgress(game), [game]);
-  const lanternReady = game.players.some(p => p.lanternCharged);
+  const canScan = canUseScanner(game, turn);
   useEffect(() => {
-    if (turn.remaining === 0 || game.phase !== 'coop_turn') setScanSheetOpen(false);
-  }, [turn.remaining, game.phase, lanternReady]);
+    if (scanSheetOpen && !canScan) setScanSheetOpen(false);
+  }, [scanSheetOpen, canScan]);
 
   const handleToggleMute = useCallback(() => {
     sfx.toggleMute();
@@ -399,8 +398,8 @@ export function App({ onExit }: { onExit: MouseEventHandler<HTMLButtonElement> }
         </RaidDialog>
       )}
 
-      {scanSheetOpen && game.phase === 'coop_turn' && (
-        <ScanSheet game={game} turn={turn} counter={counterEst.net} lanternReady={lanternReady}
+      {scanSheetOpen && canScan && (
+        <ScanSheet game={game} turn={turn} counter={counterEst.net}
           actions={actions} onClose={() => setScanSheetOpen(false)} onPrint={openPrint}
           onDeck={() => { setScanSheetOpen(false); setDrawerOpen(true); }} />
       )}

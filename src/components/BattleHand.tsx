@@ -1,6 +1,6 @@
 import { memo, useState } from 'react';
 import { Dices, Eye, ScanLine, Shield, Sparkles, Swords } from 'lucide-react';
-import { battleTip, COLOR_NAMES, ELEMENTS, quickCard, upcomingWeakness } from '../engine/battleHand';
+import { battleTip, canUseScanner, COLOR_NAMES, ELEMENTS, quickCard, upcomingWeakness } from '../engine/battleHand';
 import type { turnProgress } from '../engine/turnPath';
 import { CardForecast } from './CardForecast';
 import type { GameState } from '../types/game';
@@ -57,7 +57,6 @@ function Preview({ game, busy, onPlay }: Pick<HandProps, 'game' | 'busy' | 'onPl
 
 export const BattleHand = memo(function BattleHand({ game, turn, busy, onScan, onPlay, onSynergy }: HandProps) {
   const ready = game.phase === 'coop_turn';
-  const canScan = ready && (turn.remaining > 0 || game.players.some(p => p.lanternCharged));
   const weakness = upcomingWeakness(game, turn);
   return (
     <section className="battle-hand" aria-label="카드 선택">
@@ -81,7 +80,7 @@ export const BattleHand = memo(function BattleHand({ game, turn, busy, onScan, o
             <small>{COLOR_NAMES[weakness]} 선공 +1장</small>
           </div>
         ) : <button type="button" className="raid-card raid-reader" onClick={onScan}
-          aria-label="카드 스캔 열기" aria-keyshortcuts="S" disabled={!canScan || busy}>
+          aria-label="카드 스캔 열기" aria-keyshortcuts="S" disabled={busy || !canUseScanner(game, turn)}>
           <kbd aria-hidden="true">S</kbd>
           <span className="raid-sigil"><ScanLine strokeWidth={1.6} /></span>
           <strong>카드 스캔</strong>

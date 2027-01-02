@@ -4,7 +4,7 @@ import {
   applyAiCardAction, clearPendingColorChoice, createInitialGameState, resolveBossCounterPhase,
   scanCard, startNextRound, triggerSynergyUltimate,
 } from '../combatEngine';
-import { ELEMENTS, quickCard } from '../battleHand';
+import { canUseScanner, ELEMENTS, quickCard } from '../battleHand';
 import { computeRaidGrade } from '../raidCodex';
 import { GAUNTLET_ORDER } from '../../data/bosses';
 import type { GameState, SeekerId } from '../../types/game';
@@ -66,6 +66,18 @@ it('enforces a shared budget for QR, vision and quick cards while preserving fre
   const next = startNextRound(resolveBossCounterPhase(state));
   expect(turnProgress(next).remaining).toBe(3);
   expect(next.boss.weaknessColor).toBe('blue');
+});
+
+it('keeps continuous scanning available for a free lantern, then stops until the next turn', () => {
+  const initial = createInitialGameState();
+  expect(canUseScanner(initial)).toBe(true);
+  const charged = ['KD_KHOR_R01', 'KD_ASHA_G08', 'KD_KHOR_B01'].reduce(hit, initial);
+  expect(turnProgress(charged).remaining).toBe(0);
+  expect(canUseScanner(charged)).toBe(true);
+  expect(canUseScanner(resolveBossCounterPhase(charged))).toBe(false);
+  const spent = hit(charged, 'KD_LANTERN_01');
+  expect(canUseScanner(spent)).toBe(false);
+  expect(canUseScanner(startNextRound(resolveBossCounterPhase(spent)))).toBe(true);
 });
 
 it('grants at most one extra action for a triple chain, a weakness opener or both', () => {

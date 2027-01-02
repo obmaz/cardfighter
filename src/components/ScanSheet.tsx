@@ -12,7 +12,6 @@ interface Props {
   game: GameState;
   turn: ReturnType<typeof turnProgress>;
   counter: number;
-  lanternReady: boolean;
   actions: Pick<BattleActions, 'canUndo' | 'canRedo' | 'handleUndo' | 'handleRedo' | 'aiBusy' | 'aiConfig'
     | 'scanStatus' | 'setScanStatus' | 'handleReaderScan' | 'handleCaptureForAi' | 'setAiSettingsOpen'>;
   onClose: () => void;
@@ -20,7 +19,7 @@ interface Props {
   onPrint: () => void;
 }
 
-export function ScanSheet({ game, turn, counter, lanternReady, actions, onClose, onDeck, onPrint }: Props) {
+export function ScanSheet({ game, turn, counter, actions, onClose, onDeck, onPrint }: Props) {
   const {
     canUndo, canRedo, handleUndo, handleRedo, aiBusy, aiConfig, scanStatus, setScanStatus,
     handleReaderScan, handleCaptureForAi, setAiSettingsOpen,
@@ -74,7 +73,7 @@ export function ScanSheet({ game, turn, counter, lanternReady, actions, onClose,
             }}
             aiConfigured={isAiConfigured(aiConfig)}
             aiBusy={aiBusy}
-            disabled={!!game.pendingColorChoice || (!turn.remaining && !lanternReady)}
+            disabled={!!game.pendingColorChoice}
             lastScanStatus={scanStatus}
           />
         </div>
